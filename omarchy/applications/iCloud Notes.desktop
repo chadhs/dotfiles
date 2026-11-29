@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Name=iCloud Notes
+Comment=iCloud Notes
+Exec=omarchy-launch-webapp "https://www.icloud.com/notes/"
+Terminal=false
+Type=Application
+Icon=icloud-notes
+StartupNotify=true
+StartupWMClass=chrome-www.icloud.com__notes_-Default

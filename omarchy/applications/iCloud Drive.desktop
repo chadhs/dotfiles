@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Name=iCloud Drive
+Comment=iCloud Drive
+Exec=omarchy-launch-webapp "https://www.icloud.com/iclouddrive/"
+Terminal=false
+Type=Application
+Icon=icloud-drive
+StartupNotify=true
+StartupWMClass=chrome-www.icloud.com__iclouddrive_-Default

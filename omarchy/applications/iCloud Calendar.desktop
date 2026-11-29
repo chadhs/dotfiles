@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Name=iCloud Calendar
+Comment=iCloud Calendar
+Exec=omarchy-launch-webapp "https://www.icloud.com/calendar/"
+Terminal=false
+Type=Application
+Icon=icloud-calendar
+StartupNotify=true
+StartupWMClass=chrome-www.icloud.com__calendar_-Default

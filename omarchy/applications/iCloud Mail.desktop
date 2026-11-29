@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Name=iCloud Mail
+Comment=iCloud Mail
+Exec=omarchy-launch-webapp "https://www.icloud.com/mail/"
+StartupWMClass=chrome-www.icloud.com__mail_-Default
+Terminal=false
+Type=Application
+Icon=icloud-mail
+StartupNotify=true

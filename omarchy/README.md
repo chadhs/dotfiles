@@ -27,6 +27,7 @@ are specific to this machine and need review on another computer.
 | `vicinae/` | `~/.config/vicinae/settings.json`, copy-once `~/.local/share/vicinae/shortcuts/shortcuts.json` | launcher config + `{query}` web-search shortcuts (see below) |
 | `aur.packages` | — | AUR list `deploy.sh` installs (vicinae-bin + packaged agent desktop apps; T3 uses Omarchy’s AppImage installer); `omarchy-agent-tools-update` reads the same file. T3 Code OpenRouter setup: [utils/t3-code/README.md](../utils/t3-code/README.md) |
 | `applications/nixfred.blip.desktop` | `~/.local/share/applications/nixfred.blip.desktop` | Blip Messages launcher for Omarchy and Vicinae; requires the Blip plugin |
+| `applications/iCloud *.desktop`, `applications/icons/` | `~/.local/share/applications/`, `~/.local/share/icons/hicolor/256x256/apps/` | iCloud web app launchers and icons (see below) |
 | `plugins/patches/` | — | local patches for plugin-manager-managed plugins (see below) |
 | `plugins/animated-lock/render-matrix.py` | — | renders the quarter-speed Matrix lock screen video |
 | `docs/moom-omarchy-plan.md` | — | design doc for `omarchy-moom` + the Moom chords in `bindings.lua` |
@@ -386,6 +387,16 @@ and can replace the symlink with a regular file — same class of problem as
 the ghostty text-size slider. Doctor flags it (FAIL: not a symlink). First preserve the live settings in
 the repo, then restore the link; blind redeployment would lose live edits. Prefer editing
 `omarchy/vicinae/settings.json` in the repo.
+
+## iCloud web apps
+
+Press **Super + Space** and type `iCloud` in Vicinae to find Calendar, Drive,
+Mail, Notes, Photos, and Reminders. Use `iCloud <App>` for launcher names so
+they appear in the same search. Each opens in its own Omarchy web app window.
+Sign in to your Apple Account in the browser when prompted.
+
+On Linux, `deploy.sh` copies missing launchers and their bundled icons using
+`scripts/links.conf`. Omarchy manages the local copies after deployment.
 
 ## Machine-local configuration
 

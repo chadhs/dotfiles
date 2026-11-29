@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Name=iCloud Reminders
+Comment=iCloud Reminders
+Exec=omarchy-launch-webapp "https://www.icloud.com/reminders/"
+Terminal=false
+Type=Application
+Icon=icloud-reminders
+StartupNotify=true
+StartupWMClass=chrome-www.icloud.com__reminders_-Default
