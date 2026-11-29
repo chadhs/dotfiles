@@ -1,0 +1,209 @@
+diff --git a/Service.qml b/AnimatedLockService.qml
+similarity index 95%
+rename from Service.qml
+rename to AnimatedLockService.qml
+index a02708e..04b2106 100644
+--- a/Service.qml
++++ b/AnimatedLockService.qml
+@@ -19,6 +19,8 @@ Item {
+   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
+
+   property bool lockRequested: false
++  property bool screensaverRequested: false
++  readonly property bool screensaverActive: screensaverRequested && sessionLock.secure
+   property bool pendingSessionLock: false
+   property bool authenticatingPassword: false
+   property bool fingerprintAuthenticating: false
+@@ -214,13 +216,14 @@ Item {
+     if (fingerprintPam.active) fingerprintPam.abort()
+   }
+
+-  function beginLock() {
++  function beginLock(withScreensaver) {
+     if (!passwordPamConfigured) {
+       logEvent("lock-denied: missing-pam")
+       return false
+     }
+
+     resetAuthenticationState()
++    screensaverRequested = withScreensaver === true
+     lockRequested = true
+     armBlankTimer()
+     logEvent("lock-requested")
+@@ -234,10 +237,17 @@ Item {
+     return true
+   }
+
++  function dismissScreensaver() {
++    if (!screensaverRequested) return
++    screensaverRequested = false
++    runWake()
++  }
++
+   function finishUnlock() {
+     if (!root.currentlyLocked()) return
+
+     lockRequested = false
++    screensaverRequested = false
+     pendingSessionLock = false
+     sessionLockStabilizeTimer.stop()
+     pendingSessionLockTimer.stop()
+@@ -249,6 +259,7 @@ Item {
+   }
+
+   function armBlankTimer(delayMs) {
++    if (screensaverRequested) return
+     idleBlankTimer.interval = delayMs || idleBlankTimer.idleMs
+     idleBlankTimer.armedAt = Date.now()
+     idleBlankTimer.restart()
+@@ -489,6 +500,7 @@ Item {
+
+       if (!locked && root.lockRequested) {
+         root.lockRequested = false
++        root.screensaverRequested = false
+         root.pendingSessionLock = false
+         sessionLockStabilizeTimer.stop()
+         pendingSessionLockTimer.stop()
+@@ -503,11 +515,12 @@ Item {
+       Binding { target: lockSurface.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
+       Binding { target: lockSurface.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
+
+-      color: Commons.Color.background
++      color: root.screensaverRequested ? "black" : Commons.Color.background
+
+       LockView {
+         id: lockView
+         anchors.fill: parent
++        visible: !root.screensaverRequested
+         backgroundPath: root.backgroundPath
+         videoPosterPath: root.videoPosterPath
+         backgroundVersion: root.backgroundVersion
+@@ -516,7 +529,7 @@ Item {
+         authenticatingPassword: root.authenticatingPassword
+         failureMessage: root.failureMessage
+         failedAttempts: root.failedAttempts
+-        inputEnabled: root.lockRequested
++        inputEnabled: root.lockRequested && !root.screensaverRequested
+         loadBackground: root.locked
+         passwordText: root.enteredPassword
+         onPasswordTextEdited: function(password) { root.enteredPassword = password }
+@@ -525,6 +538,20 @@ Item {
+         onWakeRequested: root.runWake()
+       }
+
++      Loader {
++        id: screensaverLoader
++        anchors.fill: parent
++        focus: active
++        active: root.screensaverActive
++        source: "ScreensaverView.qml"
++        onLoaded: item.forceActiveFocus()
++        onStatusChanged: if (status === Loader.Error) Qt.callLater(root.dismissScreensaver)
++      }
++
++      Connections {
++        target: screensaverLoader.item
++        function onDismissed() { root.dismissScreensaver() }
++      }
+     }
+   }
+
+@@ -785,7 +812,7 @@ Item {
+       // Only a password check in flight should hold the display up. The
+       // fingerprint PAM stays armed for the whole lock, so gating on
+       // `authenticating` here would keep the panel lit until unlock.
+-      if (root.lockRequested && !root.authenticatingPassword) root.runBlank()
++      if (root.lockRequested && !root.screensaverRequested && !root.authenticatingPassword) root.runBlank()
+     }
+   }
+
+@@ -883,6 +910,11 @@ Item {
+       return "ok"
+     }
+
++    function lockWithScreensaver(): string {
++      if (root.currentlyLocked()) return "ok"
++      return root.beginLock(true) ? "ok" : "failed"
++    }
++
+     function isLocked(): string {
+       return root.currentlyLocked() ? "true" : "false"
+     }
+@@ -894,6 +926,7 @@ Item {
+         pending: root.pendingSessionLock,
+         sessionLocked: sessionLock.locked,
+         secure: sessionLock.secure,
++        screensaver: root.screensaverActive,
+         realScreens: root.realScreenCount(),
+         passwordPam: root.passwordPamConfigured,
+         fingerprint: root.fingerprintConfigured,
+diff --git a/ScreensaverView.qml b/ScreensaverView.qml
+new file mode 100644
+index 0000000..8914a24
+--- /dev/null
++++ b/ScreensaverView.qml
+@@ -0,0 +1,52 @@
++import QtQuick
++import QtMultimedia
++
++FocusScope {
++  id: root
++
++  signal dismissed()
++
++  Keys.onPressed: function(event) {
++    event.accepted = true
++    if (!event.isAutoRepeat) root.dismissed()
++  }
++
++  VideoOutput {
++    id: video
++    anchors.fill: parent
++    fillMode: VideoOutput.PreserveAspectFit
++  }
++
++  MediaPlayer {
++    source: Qt.resolvedUrl("screensaver.mp4")
++    videoOutput: video
++    autoPlay: true
++    loops: MediaPlayer.Infinite
++    onPositionChanged: playbackWatchdog.restart()
++    onErrorOccurred: Qt.callLater(root.dismissed)
++  }
++
++  Timer {
++    id: playbackWatchdog
++    interval: 4000
++    running: true
++    onTriggered: root.dismissed()
++  }
++
++  // The compositor can report the initial pointer position as the window maps.
++  Timer {
++    id: pointerGrace
++    interval: 250
++    running: true
++  }
++
++  MouseArea {
++    anchors.fill: parent
++    hoverEnabled: true
++    acceptedButtons: Qt.AllButtons
++    cursorShape: Qt.BlankCursor
++    onPositionChanged: if (!pointerGrace.running) root.dismissed()
++    onPressed: root.dismissed()
++    onWheel: root.dismissed()
++  }
++}
+diff --git a/manifest.json b/manifest.json
+index 6643d2b..8e63baf 100644
+--- a/manifest.json
++++ b/manifest.json
+@@ -16,6 +16,6 @@
+   ],
+   "keepLoaded": true,
+   "entryPoints": {
+-    "service": "Service.qml"
++    "service": "AnimatedLockService.qml"
+   }
+ }

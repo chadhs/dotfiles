@@ -18,6 +18,9 @@
 -- Disable a default binding without replacing it.
 -- hl.unbind("SUPER + SHIFT + B")
 
+-- Ask for animated mode, then run the normal lock command for its lock hooks and fallback.
+o.bind("SUPER + ALT + CTRL + L", "Lock with screensaver", "omarchy-shell -q lock lockWithScreensaver; omarchy-system-lock")
+
 -- The stock volume shortcuts also run on release. Play feedback in separate
 -- press-only bindings so a tap plays one pop and held keys still repeat.
 local volume_feedback = "pw-play --media-role=Notification --latency=20ms /usr/share/sounds/freedesktop/stereo/audio-volume-change.oga"

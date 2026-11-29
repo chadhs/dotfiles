@@ -28,6 +28,7 @@ are specific to this machine and need review on another computer.
 | `aur.packages` | — | AUR list `deploy.sh` installs (vicinae-bin + packaged agent desktop apps; T3 uses Omarchy’s AppImage installer); `omarchy-agent-tools-update` reads the same file. T3 Code OpenRouter setup: [utils/t3-code/README.md](../utils/t3-code/README.md) |
 | `applications/nixfred.blip.desktop` | `~/.local/share/applications/nixfred.blip.desktop` | Blip Messages launcher for Omarchy and Vicinae; requires the Blip plugin |
 | `plugins/patches/` | — | local patches for plugin-manager-managed plugins (see below) |
+| `plugins/animated-lock/render-matrix.py` | — | renders the quarter-speed Matrix lock screen video |
 | `docs/moom-omarchy-plan.md` | — | design doc for `omarchy-moom` + the Moom chords in `bindings.lua` |
 | `docs/display-profiles.md` | — | DisplayCAL / SpyderX ICC workflow and how Hyprland loads them |
 
@@ -84,6 +85,83 @@ Preserve desired live changes in the repo first; force-link deployment can
 otherwise overwrite them. `DOTFILES_LINKS_ONLY=1 sh deploy.sh` skips package
 installation and pulling, but still manages links and user services. It is
 not a dry run.
+
+## Matrix screensaver lock
+
+**Super+Alt+Ctrl+L** locks the session and plays the Matrix animation on both
+monitors. Keyboard or mouse activity brings up the normal unlock prompt.
+**Super+Ctrl+L** opens Omarchy's regular lock screen.
+
+The [animated lock patch](plugins/patches/animated-lock.patch) targets
+Omarchy 4.5.0-3. It adds the animation to a local clone of `omarchy.lock`
+with Omarchy's existing Wayland lock and authentication.
+
+### Set up on an unlocked session
+
+1. From the repo root, set the local plugin path and clone the stock lock
+   plugin if needed.
+
+   ```sh
+   plugin_id="${USER}.lock"
+   plugin="$HOME/.config/omarchy/plugins/$plugin_id"
+   test -d "$plugin" || omarchy plugin clone omarchy.lock
+   ```
+
+2. Disable the clone while patching it.
+
+   ```sh
+   omarchy plugin disable "$plugin_id"
+   ```
+
+   Apply the patch to a stock clone. If your clone already has
+   `AnimatedLockService.qml` and `ScreensaverView.qml`, proceed to the video.
+
+   ```sh
+   patch="$PWD/omarchy/plugins/patches/animated-lock.patch"
+   git -C "$plugin" apply --check "$patch" &&
+     git -C "$plugin" apply "$patch"
+   ```
+
+3. Render the loop. The renderer needs `ttfx`, FFmpeg, fontconfig, Python
+   with Pillow, and the JetBrains Mono Nerd Font and Noto CJK fonts. It
+   captures the effect at 120 fps through its final logo reveal using your
+   Omarchy screensaver branding, then plays all the frames at 30 fps for
+   quarter speed. The resulting loop is about 1 minute 44 seconds.
+
+   ```sh
+   python3 omarchy/plugins/animated-lock/render-matrix.py --output "$plugin/screensaver.mp4"
+   ```
+
+   To restore the exact clip, copy
+   `~/.local/state/omarchy/backups/animated-lock/matrix-quarter-speed.mp4`
+   to `"$plugin/screensaver.mp4"`. Keep that backup outside Git.
+
+4. Validate and enable the clone while unlocked.
+
+   ```sh
+   omarchy plugin validate "$plugin" &&
+     omarchy shell shell rescanPlugins &&
+     omarchy plugin enable "$plugin_id"
+   omarchy shell lock status
+   ```
+
+   The status should report `"screensaver": false` and `"passwordPam": true`
+   before you try each shortcut. If the status still reflects the old lock
+   service, run `omarchy restart shell` while unlocked and check it again.
+
+### Redeploy, update, or roll back
+
+- After a dotfiles deploy, run `omarchy plugin enable "${USER}.lock"` again
+  if deploy restored the repo's baseline `shell.json`. The plugin folder and
+  video live separately under `~/.config/omarchy/plugins/`.
+- After an Omarchy update, review the new stock lock service before reusing
+  the patch. While unlocked, disable the old clone and move it out of the
+  plugins directory before creating a fresh clone. Apply the patch only after
+  `git apply --check` passes, then verify the animated shortcut, password
+  unlock, and regular lock.
+- To roll back, run `omarchy plugin disable "${USER}.lock"` while unlocked.
+  That restores the built-in lock, which the animated shortcut also falls
+  back to.
 
 ## Scheduled Solarized themes
 
