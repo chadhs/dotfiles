@@ -378,6 +378,11 @@ copies the shortcuts baseline if missing, then enables the packaged
 `vicinae.service` (the package owns that unit; we do not vendor a copy).
 Doctor FAILs if the package or unit is missing.
 
+`vicinae-bin` is x86_64-only, so `aur.packages` marks it `x86_64` and
+deploy and doctor skip it on the aarch64 MacBook, which runs a user-local
+Vicinae build instead. `cursor-bin` is marked the same way. Entries with no
+architecture install everywhere.
+
 Web search is five `{query}` shortcuts in `vicinae/shortcuts.json` (Google,
 DuckDuckGo, Wikipedia, YouTube, GitHub). They are fallbacks: type anything
 that is not an app, highlight Search Google, Enter. Files stay out of the
