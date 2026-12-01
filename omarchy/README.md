@@ -18,7 +18,7 @@ are specific to this machine and need review on another computer.
 | `hypr/looknfeel.lua` | `~/.config/hypr/looknfeel.lua` | rounding/border tweaks + float-on-top window rules (see "focus on open" below) |
 | `hypr/monitors.lua` | `~/.config/hypr/monitors.lua` | 1.6 scale (omarchy default is `"auto"`) plus per-output `icc =` paths. Profiles: [docs/display-profiles.md](docs/display-profiles.md) |
 | `hypr/workspaces.lua` | `~/.config/hypr/workspaces.lua` | five persistent workspaces per display using 4.5 monitor blocks |
-| `shell.json` | `~/.config/omarchy/shell.json` | opaque bar + switchboard/switcharoo plugin entries |
+| `shell.json` | `~/.config/omarchy/shell.json` (copy-once) | starting template: opaque bar, widget layout, switchboard/switcharoo plugin entries; each machine's live copy wins (see below) |
 | `moom.conf` | `~/.config/omarchy/moom.conf` | `MOOM_MODE=planA` |
 | `ghostty/config` | `~/.config/ghostty/config` | linux terminal config (fork of omarchy's, with local font-size/padding tweaks; mac ghostty stays `utils/ghostty/config`) |
 | `env/90-shell.conf` | `~/.config/environment.d/90-dotfiles-shell.conf` | session `SHELL` mirror (ghostty launches `$SHELL`; guards against systemd user-manager staleness after chsh) |
@@ -87,6 +87,16 @@ otherwise overwrite them. `DOTFILES_LINKS_ONLY=1 sh deploy.sh` skips package
 installation and pulling, but still manages links and user services. It is
 not a dry run.
 
+`shell.json` is a copy-once template, not a link. Omarchy writes a new file
+whenever bar or plugin settings change (`omarchy bar` commands,
+`omarchy plugin enable`/`disable`, dragging or double-clicking the bar), which
+breaks a symlink. Some of its settings also differ by machine: the lock clone,
+which plugins are installed, the bar background. Deploy copies the template
+only where no `shell.json` exists, and from then on each machine's live file
+wins. Make a change on each machine that should have it, and update the repo
+template only when new machines should start with it. Doctor reports drift as
+INFO.
+
 ## Matrix screensaver lock
 
 **Super+Alt+Ctrl+L** locks the session and plays the Matrix animation on both
@@ -152,9 +162,11 @@ with Omarchy's existing Wayland lock and authentication.
 
 ### Redeploy, update, or roll back
 
-- After a dotfiles deploy, run `omarchy plugin enable "${USER}.lock"` again
-  if deploy restored the repo's baseline `shell.json`. The plugin folder and
-  video live separately under `~/.config/omarchy/plugins/`.
+- Deploy leaves an existing `shell.json` alone, so the clone stays enabled.
+  The repo template keeps the stock lock, because enabling a clone disables
+  `omarchy.lock` and a machine without the clone folder would have no lock
+  screen. On a new machine, set up the clone with the steps above. The plugin
+  folder and video live under `~/.config/omarchy/plugins/`, outside Git.
 - After an Omarchy update, review the new stock lock service before reusing
   the patch. While unlocked, disable the old clone and move it out of the
   plugins directory before creating a fresh clone. Apply the patch only after
@@ -310,7 +322,7 @@ assistant steps, so the prompt total differs from the old collector. Token
 coverage and all three Go limit windows were verified. Codex returned fresh
 weekly limits and reset times without the patch. Cursor remains disabled;
 its stock record correctly reports paused limits rather than contacting the
-provider. Claude remains disabled too.
+provider. Claude is enabled.
 
 Use `omarchy agent usage-update codex opencode` for an explicit refresh.
 The panel manages ordinary refreshes. Do not reinstall the retired timers or
@@ -332,16 +344,15 @@ omarchy bar set omarchy.agents providers '{"claude": {"enabled": false}, "cursor
 Bring an agent back by changing its `enabled` field to true while preserving
 the other provider entries. The shell hot-reloads the result.
 
-Prefer editing the providers object in the repo's `shell.json`. The installed
-`omarchy bar set` uses an atomic file replacement, which **replaces the live
-symlink with a regular file** rather than editing the repo target. If using
-the command above, reconcile the resulting live file into the repo before
-restoring the link. This applies to other bar commands using the same writer.
+These settings live in each machine's own `~/.config/omarchy/shell.json`,
+so change them on every machine that should match. The repo's `shell.json`
+is only the template for new machines.
 
 `omarchy bar set` treats a dotted key literally, so pass the complete
-`providers` object when changing visibility. Claude and Cursor are currently
-disabled. Direct collector checks may still produce paused records; panel
-visibility and collection preferences are controlled by these settings.
+`providers` object when changing visibility. In the template, Claude is
+enabled and Cursor is disabled. Direct collector checks may still produce
+paused records; panel visibility and collection preferences are controlled by
+these settings.
 
 ## Color profiles
 
