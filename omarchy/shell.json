@@ -40,7 +40,7 @@
           "id": "omarchy.agents",
           "providers": {
             "claude": {
-              "enabled": false
+              "enabled": true
             },
             "cursor": {
               "enabled": false
