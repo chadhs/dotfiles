@@ -434,16 +434,21 @@ M1 Pro (`laptop`). `bindings.lua`, `input.lua`, `monitors.lua`, and
 | `laptop` | `hypr/laptop/*.lua` | eDP-1, `auto` scale (2); 1-5 on eDP-1, external blocks assigned on hotplug | Spaceview overview (Switchboard is unavailable on ARM); Caps Lock -> Escape; `apple-spi-trackpad` |
 
 The profile resolves from `$DOTFILES_PROFILE`, then the first word of
-`~/.config/dotfiles/profile` (machine-local, not committed), then defaults to
-`desktop`. Set it once on a new laptop before deploying:
+`~/.config/dotfiles/profile` (machine-local, not committed), then detection,
+then `desktop`. Detection picks `laptop` when `/sys/class/power_supply` has a
+system battery: type `Battery` and not scope `Device`, since wireless mice and
+keyboards report their own batteries (the tower has one). Battery names vary
+by driver, so the name isn't checked. A fresh laptop therefore gets the laptop
+files without setup. To pin a profile anyway:
 
 ```sh
 mkdir -p ~/.config/dotfiles && echo laptop > ~/.config/dotfiles/profile
 ```
 
-`sh scripts/doctor.sh` prints the active profile as INFO and warns when it
-matches no profile-scoped lines. An unknown profile skips the four files
-rather than linking another machine's config over them.
+`sh scripts/doctor.sh` prints the active profile and its source as INFO. It
+warns when the profile matches no profile-scoped lines, and when a profile set
+by hand disagrees with what detection finds. An unknown profile skips the four
+files rather than linking another machine's config over them.
 
 The shared shortcuts (Mac-style editing, Moom, Switcharoo, Cmd+W) live in both
 `hypr/bindings.lua` and `hypr/laptop/bindings.lua`. Change both when editing

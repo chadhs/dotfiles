@@ -99,6 +99,13 @@ if [ -r "${manifest}" ]; then
      ! grep -q "^[^#|]*|[a-z]*-${machine_profile}|" "${manifest}"; then
     warn "machine profile '${machine_profile}' matches no profile-scoped lines in links.conf (check ${dotfiles_profile_file})"
   fi
+  # a profile set by hand that disagrees with the hardware is probably stale
+  # (e.g. a profile file copied from the other machine)
+  detected_profile="$(dotfiles_profile_detect)"
+  detected_profile="${detected_profile:-desktop}"
+  if [ "$(uname)" = "Linux" ] && [ "${machine_profile}" != "${detected_profile}" ]; then
+    warn "machine profile '${machine_profile}' ($(dotfiles_profile_source)) but the hardware looks like '${detected_profile}' — check it is intended"
+  fi
   while IFS='|' read -r mode scope target src; do
     case "${mode}" in ''|\#*) continue ;; esac
     scope_profile_ok "${scope}" "${machine_profile}" || continue
@@ -387,11 +394,23 @@ PY
   # on press and stop on release of the same key. Binds that report an empty
   # key (omarchy's lua-layer workspace binds on this Hyprland) can't be
   # checked here.
+  # Intended pairs are allowlisted by chord (submap:modmask:release:key):
+  # omarchy/hypr/bindings.lua adds a press-only sound binding beside the stock
+  # volume-key bindings, so those keys deliberately carry two handlers.
+  dupe_allow=":0:false:XF86AudioRaiseVolume :0:false:XF86AudioLowerVolume"
   if command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 && hyprctl -j binds >/dev/null 2>&1; then
     dupes="$(hyprctl -j binds 2>/dev/null | jq -r '
       [ .[] | select(.key != "")
         | "\(.submap):\(.modmask):\(.release):\(.key)" ]
       | group_by(.) | map(select(length > 1) | .[0]) | .[]')"
+    allowed=""
+    for chord in ${dupe_allow}; do
+      if printf '%s\n' "$dupes" | grep -qxF -- "$chord"; then
+        allowed="${allowed} ${chord}"
+        dupes="$(printf '%s\n' "$dupes" | grep -vxF -- "$chord")"
+      fi
+    done
+    [ -n "$allowed" ] && info "intended duplicate chord binds (allowlisted):${allowed}"
     if [ -n "$dupes" ]; then
       fail "duplicate chord binds in hyprland (multiple handlers fire): $(echo "$dupes" | tr '\n' ' ')"
     else
