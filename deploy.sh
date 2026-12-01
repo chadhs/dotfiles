@@ -91,7 +91,12 @@ EOF
     fi
     if command -v mise >/dev/null 2>&1; then
       echo "pinning mise CLIs: claude, codex, opencode..."
-      mise use -g claude@latest codex@latest opencode@latest
+      # A broken CLI install must not stop the linking that follows
+      # (verify_packages failing exits deploy before symlink_configs).
+      if ! mise use -g claude@latest codex@latest opencode@latest; then
+        echo "warning: mise could not pin claude, codex, opencode; continuing."
+        echo "  retry later: mise use -g claude@latest codex@latest opencode@latest"
+      fi
     fi
   fi
 }
