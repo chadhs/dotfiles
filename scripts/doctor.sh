@@ -16,6 +16,10 @@ DOTFILES="${HOME}/dotfiles"
 
 system_type="$(uname)"
 
+## machine profile: selects profile-scoped links.conf lines (see profile.sh)
+. "${SCRIPT_DIR}/profile.sh"
+machine_profile="$(dotfiles_profile)"
+
 pass_count=0; info_count=0; warn_count=0; fail_count=0
 pass(){ printf 'PASS  %s\n' "$1"; pass_count=$((pass_count+1)); }
 info(){ printf 'INFO  %s\n' "$1"; info_count=$((info_count+1)); }
@@ -88,12 +92,20 @@ fi
 ## Only bespoke checks live below; add new links via scripts/links.conf.
 manifest="${DOTFILES}/scripts/links.conf"
 if [ -r "${manifest}" ]; then
+  info "machine profile: ${machine_profile} ($(dotfiles_profile_source))"
+  # a profile that matches none of the profile-scoped lines is probably a typo
+  if grep -q '^[^#|]*|[a-z]*-[a-z0-9]*|' "${manifest}" &&
+     ! grep -q "^[^#|]*|[a-z]*-${machine_profile}|" "${manifest}"; then
+    warn "machine profile '${machine_profile}' matches no profile-scoped lines in links.conf (check ${dotfiles_profile_file})"
+  fi
   while IFS='|' read -r mode scope target src; do
     case "${mode}" in ''|\#*) continue ;; esac
-    if [ "${scope}" = "mac" ] && [ "${system_type}" != "Darwin" ]; then
+    scope_profile_ok "${scope}" "${machine_profile}" || continue
+    os_scope="$(scope_os "${scope}")"
+    if [ "${os_scope}" = "mac" ] && [ "${system_type}" != "Darwin" ]; then
       continue
     fi
-    if [ "${scope}" = "linux" ] && [ "${system_type}" != "Linux" ]; then
+    if [ "${os_scope}" = "linux" ] && [ "${system_type}" != "Linux" ]; then
       continue
     fi
     case "${target}" in

@@ -100,10 +100,12 @@ if command -v hyprctl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 && hyprct
     fail "no 'Switcharoo switcher' binds found (plugin checks for this sentinel; see omarchy/hypr/bindings.lua)"
   fi
 
-  if hyprctl -j binds 2>/dev/null | jq -e '.[] | select(.description == "Switchboard: window overview")' >/dev/null 2>&1; then
-    pass "switchboard binding present"
+  # desktop profile: Switchboard; laptop profile: Spaceview (Switchboard's
+  # source is unavailable there; see omarchy/hypr/laptop/bindings.lua)
+  if hyprctl -j binds 2>/dev/null | jq -e '.[] | select(.description == "Switchboard: window overview" or .description == "Spaceview: window overview")' >/dev/null 2>&1; then
+    pass "window overview binding present (Switchboard or Spaceview)"
   else
-    warn "switchboard binding missing (super+shift+backslash; see omarchy/hypr/bindings.lua)"
+    warn "window overview binding missing (super+shift+backslash; see omarchy/hypr/bindings.lua or omarchy/hypr/laptop/bindings.lua)"
   fi
 
   if hyprctl -j binds 2>/dev/null | jq -e '.[] | select(.description == "Vicinae")' >/dev/null 2>&1; then

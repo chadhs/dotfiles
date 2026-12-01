@@ -18,6 +18,7 @@ are specific to this machine and need review on another computer.
 | `hypr/looknfeel.lua` | `~/.config/hypr/looknfeel.lua` | rounding/border tweaks + float-on-top window rules (see "focus on open" below) |
 | `hypr/monitors.lua` | `~/.config/hypr/monitors.lua` | 1.6 scale (omarchy default is `"auto"`) plus per-output `icc =` paths. Profiles: [docs/display-profiles.md](docs/display-profiles.md) |
 | `hypr/workspaces.lua` | `~/.config/hypr/workspaces.lua` | five persistent workspaces per display using 4.5 monitor blocks |
+| `hypr/laptop/*.lua` | `~/.config/hypr/{bindings,input,monitors,workspaces}.lua` | laptop profile (MacBook) versions of the four files above; see "Machine profiles" |
 | `shell.json` | `~/.config/omarchy/shell.json` (copy-once) | starting template: opaque bar, widget layout, switchboard/switcharoo plugin entries; each machine's live copy wins (see below) |
 | `moom.conf` | `~/.config/omarchy/moom.conf` | `MOOM_MODE=planA` |
 | `ghostty/config` | `~/.config/ghostty/config` | linux terminal config (fork of omarchy's, with local font-size/padding tweaks; mac ghostty stays `utils/ghostty/config`) |
@@ -417,8 +418,36 @@ On Linux, `deploy.sh` copies missing launchers and their bundled icons using
   stay off the measurement patch. Required from `hyprland.lua`. See
   [docs/display-profiles.md](docs/display-profiles.md).
 - `monitors.lua` and `looknfeel.lua` are repo-owned exceptions: `monitors.lua` for the 1.6 scale (a rebuild silently reset it to
-  `"auto"` — one machine, so versioned; fork it per machine if a second
-  appears), `looknfeel.lua` as the safe home for the float-on-top rules.
+  `"auto"`; now versioned per machine profile, see below), `looknfeel.lua`
+  as the safe home for the float-on-top rules.
+
+## Machine profiles
+
+Two machines deploy from this repo: the tower (`desktop`) and a MacBook Pro
+M1 Pro (`laptop`). `bindings.lua`, `input.lua`, `monitors.lua`, and
+`workspaces.lua` differ between them, so `scripts/links.conf` scopes them as
+`linux-desktop` or `linux-laptop`. Everything else is shared.
+
+| profile | Hyprland files | displays | notes |
+| --- | --- | --- | --- |
+| `desktop` | `hypr/*.lua` | DP-2/DP-3, 1.6 scale, DisplayCAL ICC; workspaces 1-5 and 11-15 | Switchboard overview; WoW, Thunderbird, 1Password, voxtype bindings |
+| `laptop` | `hypr/laptop/*.lua` | eDP-1, `auto` scale (2); 1-5 on eDP-1, external blocks assigned on hotplug | Spaceview overview (Switchboard is unavailable on ARM); Caps Lock -> Escape; `apple-spi-trackpad` |
+
+The profile resolves from `$DOTFILES_PROFILE`, then the first word of
+`~/.config/dotfiles/profile` (machine-local, not committed), then defaults to
+`desktop`. Set it once on a new laptop before deploying:
+
+```sh
+mkdir -p ~/.config/dotfiles && echo laptop > ~/.config/dotfiles/profile
+```
+
+`sh scripts/doctor.sh` prints the active profile as INFO and warns when it
+matches no profile-scoped lines. An unknown profile skips the four files
+rather than linking another machine's config over them.
+
+The shared shortcuts (Mac-style editing, Moom, Switcharoo, Cmd+W) live in both
+`hypr/bindings.lua` and `hypr/laptop/bindings.lua`. Change both when editing
+one of those; machine-only bindings stay in their own file.
 
 ## ghostty config caveat: the text-size slider
 

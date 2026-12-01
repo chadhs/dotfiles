@@ -10,6 +10,11 @@ REPO_ROOT="$(CDPATH='' cd -- "${SCRIPT_DIR}" && pwd)"
 DOTFILES_ROOT="${HOME}/dotfiles"
 [ -d "${DOTFILES_ROOT}" ] || DOTFILES_ROOT="${REPO_ROOT}"
 
+## machine profile: selects profile-scoped links.conf lines (linux-desktop,
+## linux-laptop); see scripts/profile.sh
+. "${REPO_ROOT}/scripts/profile.sh"
+machine_profile="$(dotfiles_profile)"
+
 
 ## helpers
 update_repo(){
@@ -186,7 +191,8 @@ backup_omarchy_configs(){
   [ -r "${manifest}" ] || return 0
   while IFS='|' read -r mode scope target src; do
     case "${mode}" in ''|\#*) continue ;; esac
-    [ "${scope}" = "mac" ] && continue
+    [ "$(scope_os "${scope}")" = "mac" ] && continue
+    scope_profile_ok "${scope}" "${machine_profile}" || continue
     case "${mode}" in
       link|force) ;;
       *) continue ;;
@@ -237,12 +243,15 @@ offer_login_shell_change(){
 apply_links(){
   manifest="${DOTFILES_ROOT}/scripts/links.conf"
   [ -r "${manifest}" ] || { echo "missing link manifest at ${manifest}, exiting..." ; exit 1; }
+  echo "machine profile: ${machine_profile} ($(dotfiles_profile_source))"
   while IFS='|' read -r mode scope target src; do
     case "${mode}" in ''|\#*) continue ;; esac
-    if [ "${scope}" = "mac" ] && [ "${system_os}" != "macos" ]; then
+    scope_profile_ok "${scope}" "${machine_profile}" || continue
+    os_scope="$(scope_os "${scope}")"
+    if [ "${os_scope}" = "mac" ] && [ "${system_os}" != "macos" ]; then
       continue
     fi
-    if [ "${scope}" = "linux" ]; then
+    if [ "${os_scope}" = "linux" ]; then
       case "${system_os}" in
         arch|debian|redhat) ;;
         *) continue ;;

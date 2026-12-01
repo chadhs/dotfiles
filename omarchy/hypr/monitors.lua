@@ -1,9 +1,9 @@
 -- See https://wiki.hypr.land/Configuring/Basics/Monitors/
 -- List current monitors and supported resolutions with: hyprctl monitors all
 
--- Versioned on purpose: this machine wants 1.6, not omarchy's per-machine
--- "auto" guess. If a second machine appears, fork this per machine or drop
--- the repo link for it (see omarchy/README.md "Deliberately NOT included").
+-- Desktop profile (tower). Versioned on purpose: this machine wants 1.6, not
+-- omarchy's per-machine "auto" guess. The laptop uses hypr/laptop/monitors.lua
+-- (see omarchy/README.md "Machine profiles").
 local omarchy_gdk_scale = 2
 local omarchy_monitor_scale = 1.6
 
