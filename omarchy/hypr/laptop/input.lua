@@ -8,7 +8,10 @@ hl.config({
       natural_scroll = true,
       clickfinger_behavior = true,
       scroll_factor = 0.4,
-      disable_while_typing = false,
+      -- Ignore the built-in trackpad while typing on the built-in keyboard,
+      -- so resting palms don't move the pointer. libinput pairs the two via
+      -- its Apple SPI keyboard quirk; external trackpads are not affected.
+      disable_while_typing = true,
     },
   },
 })
