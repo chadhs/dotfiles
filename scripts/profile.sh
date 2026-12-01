@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # profile.sh — machine profile for scripts/links.conf scopes.
 # Sourced (not run) by deploy.sh and scripts/doctor.sh; POSIX sh.
 #

@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: shellcheck (sh scripts)
         # weekly-update.sh is zsh; shellcheck only supports sh/bash/dash/ksh
-        run: shellcheck deploy.sh scripts/bootstrap-mac.sh scripts/macos-defaults.sh scripts/doctor.sh
+        run: shellcheck deploy.sh scripts/bootstrap-mac.sh scripts/macos-defaults.sh scripts/doctor.sh scripts/profile.sh
       - name: link manifest lint
         run: |
           awk -F'|' '

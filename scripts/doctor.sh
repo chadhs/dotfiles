@@ -17,6 +17,7 @@ DOTFILES="${HOME}/dotfiles"
 system_type="$(uname)"
 
 ## machine profile: selects profile-scoped links.conf lines (see profile.sh)
+# shellcheck source=scripts/profile.sh
 . "${SCRIPT_DIR}/profile.sh"
 machine_profile="$(dotfiles_profile)"
 

@@ -12,6 +12,7 @@ DOTFILES_ROOT="${HOME}/dotfiles"
 
 ## machine profile: selects profile-scoped links.conf lines (linux-desktop,
 ## linux-laptop); see scripts/profile.sh
+# shellcheck source=scripts/profile.sh
 . "${REPO_ROOT}/scripts/profile.sh"
 machine_profile="$(dotfiles_profile)"
 
