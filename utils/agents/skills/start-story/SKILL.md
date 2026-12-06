@@ -9,6 +9,10 @@ Formal consulting workflow. If this skill does not apply, stay on the current br
 
 When creating a PR or MR, follow the git-host-auth skill.
 
+At story kickoff, read the personal [finish-story skill](../finish-story/SKILL.md) and use it to plan acceptance evidence. Carry it forward when implementation starts or resumes and execute its checks before declaring the story done, without a separate invocation. For a setup-only request, stop after setup.
+
+When resuming the same story in its existing worktree, continue there with finish-story. Create another worktree only when the task calls for one.
+
 ## Label
 
 1. Ticket or label is the branch-name prefix and the PR/MR title prefix.

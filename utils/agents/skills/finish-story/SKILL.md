@@ -1,0 +1,16 @@
+---
+name: finish-story
+description: Apply automatically whenever implementing or resuming a story or ticket, including an existing story branch, worktree, or PR/MR. Carry verification through self-review, local smoke testing, regression prevention, and reviewer handoff before declaring the story done.
+---
+
+# Finish a story
+
+At kickoff or on resuming implementation, read the repo's engineering contract and the story's acceptance criteria. Identify the local entry point and evidence needed while there is still time to collect it (especially a reproducer before a bug fix). Follow the repo's test, review, and artifact-handling conventions. Use the existing issue or PR as the record.
+
+Run the following as the work reaches handoff, without waiting for a separate finish request. A setup-only, planning, status, or review-only request ends at its requested boundary. This personal routine grants no publishing, merge, deployment, or team-policy permissions.
+
+1. **Review the complete diff against the intended base.** Include pending local changes intended for the story. Trace affected callers and sibling paths against the acceptance criteria. Resolve findings, then recheck the fixes and affected behavior. Broaden the review if the scope or risk changed.
+2. **Close the test and CI loop.** Run the applicable checks and inspect their output. Diagnose failures, fix their cause, and rerun. For an authorized PR/MR, follow required CI and review feedback through resolution. Record the tested revision, command, meaningful counts/results, and CI link. Refresh affected evidence after edits and check the final revision and applicable merge candidate. Report blocked or pending checks explicitly.
+3. **Smoke-test locally through the real entry point.** On the development machine, exercise the changed behavior and a nearby path at risk. Record the steps, expected outcome, and observed result. For UI changes, use the running application and capture captioned screenshots of the decisive states. Add a short video when sequence or timing matters. For an API, job, or CLI, capture the response or resulting state. For documentation, follow the changed instructions or verify their references. Use safe example data and repo-approved storage. Provide reviewer-accessible evidence when sharing is authorized.
+4. **Prevent each confirmed miss from recurring.** Identify which check would have caught the failure class. Add or strengthen the smallest in-scope guard and demonstrate that it catches the original failure and passes with the fix. When an existing check was skipped, correct how it is run. When automation is impractical, record a repeatable manual check. Bring changes requiring team policy or wider scope to the owner with the reason and proposed check.
+5. **Prepare the handoff in the existing PR/MR format.** Lead with the affected user and observable outcome. Identify where review should start. Pair each acceptance criterion with its result and evidence, including the local smoke and self-review findings. State remaining risk and any required decision. Draft locally if publishing is outside scope. Report the story ready only when the applicable gates and the evidence support it.
