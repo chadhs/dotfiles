@@ -21,11 +21,18 @@ When resuming the same story in its existing worktree, continue there with finis
 
 ## Worktree
 
-Create a worktree under the owner dir, not inside the main checkout.
+Use the primary checkout as the anchor, even when starting a stacked branch
+from another worktree. The first worktree in `git worktree list --porcelain`
+identifies that checkout. Create a sibling `worktrees/` directory under its
+parent and put each checkout at `<parent>/worktrees/<label>/<repo>`. For
+multiple branches on one ticket, give each its own descriptive label directory.
+Keep the requested base commit independent of the destination path.
 
-Example: repo `~/src/chadhs/dotfiles` → `~/src/chadhs/worktrees/ABC-1234/dotfiles`.
-
-Pattern: `~/src/<owner>/<repo>` → `~/src/<owner>/worktrees/<label>/<repo>`.
+For example, a checkout at `~/src/team/beep/beep` gets a feature worktree at
+`~/src/team/beep/worktrees/BEEP-384-reporting/beep`. When launching a T3
+implementation thread, bind this prepared checkout with
+`workspaceStrategy.type: "existing_worktree"` and its absolute path. T3's
+managed root is one machine-wide location and cannot express this per-repo rule.
 
 After creating the worktree, if `codegraph` is installed and the worktree has no
 `.codegraph/` directory, run `codegraph init --yes` there before any code work.
