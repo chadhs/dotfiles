@@ -39,7 +39,7 @@ After creating the worktree, if `codegraph` is installed and the worktree has no
 
 ## Commits and PRs
 
-1. Ask before staging, committing, or opening a PR/MR unless the user already asked for that.
-2. PRs/MRs default to draft.
+1. When implementing a story, stage and commit its changes on the story branch without a separate prompt. Keep unrelated edits out of the commit.
+2. When the task calls for a PR/MR, push the branch and open the PR/MR without asking again. Default to a draft. Follow the repository's publishing and merge rules.
 3. Write the PR/MR body with the unslop skill, then create it with git-host-auth (correct CLI and direnv).
 4. git-host-auth opens the PR/MR in the default browser after create.
