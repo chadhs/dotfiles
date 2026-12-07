@@ -76,8 +76,7 @@
               "name": "Orlando",
               "zone": "America/New_York",
               "people": [
-                "Aechelon",
-                "Xpanse"
+                "Eastern"
               ]
             },
             {
@@ -87,7 +86,7 @@
               "lon": -88.33343,
               "region": "Wisconsin, US",
               "people": [
-                "Chad"
+                "Central"
               ]
             },
             {
@@ -97,15 +96,14 @@
               "lon": -104.9847,
               "region": "Colorado, US",
               "people": [
-                "Matthew"
+                "Mountain"
               ]
             },
             {
               "name": "San Francisco",
               "zone": "America/Los_Angeles",
               "people": [
-                "Aechelon",
-                "Akshay"
+                "Pacific"
               ]
             }
           ]
