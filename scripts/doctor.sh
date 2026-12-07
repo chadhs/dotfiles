@@ -207,6 +207,41 @@ else
   fail "$merged_skills merge dir missing (run deploy.sh)"
 fi
 
+## ssh identities
+# Per-account git auth relies on keys in ~/.ssh (provisioned manually,
+# machine-local — never in the repo). The keys that matter are the ones the
+# per-identity ~/.gitconfig.d sshCommand entries point at; config.d, ssh-agent,
+# or a conventional id_* private key are fallbacks. No `ls glob1 glob2` tricks:
+# one unmatched glob makes ls exit non-zero even when other matches exist.
+check_ssh_identities(){
+  referenced_keys="$(grep -h -o 'ssh -i [^"[:space:]]*' "$HOME"/.gitconfig.d/* 2>/dev/null | sed 's|^ssh -i ||' | sort -u)"
+  if [ -n "$referenced_keys" ]; then
+    missing_keys=""
+    # shellcheck disable=SC2086  # one path per line, no spaces expected
+    for key in $referenced_keys; do
+      case "$key" in
+        \~*) key="$HOME${key#\~}" ;;
+      esac
+      [ -f "$key" ] || missing_keys="$missing_keys $key"
+    done
+    if [ -z "$missing_keys" ]; then
+      pass "ssh keys referenced by gitconfig.d present in ~/.ssh"
+    else
+      fail "gitconfig.d references missing ssh keys:$missing_keys (copy the per-account keys to ~/.ssh)"
+    fi
+  elif [ "$system_type" = "Darwin" ] && grep -rqE 'IdentityFile|IdentityAgent' "$HOME/.ssh/config.d/" 2>/dev/null; then
+    pass "ssh identity configured in config.d"
+  elif [ "$system_type" = "Darwin" ] && ssh-add -l >/dev/null 2>&1; then
+    pass "ssh identities loaded in ssh-agent ($(ssh-add -l | wc -l | tr -d ' ') key(s))"
+  elif [ -n "$(find "$HOME/.ssh" -maxdepth 1 -type f -name 'id_*' ! -name '*.pub' 2>/dev/null)" ]; then
+    pass "ssh keys present in ~/.ssh (id_* convention)"
+  elif [ "$system_type" = "Darwin" ]; then
+    warn "no ssh keys referenced by gitconfig.d, no IdentityFile/IdentityAgent in $HOME/.ssh/config.d/, and no keys in ssh-agent or ~/.ssh"
+  else
+    warn "no ssh keys in ~/.ssh and none referenced by gitconfig.d (copy per-account keys manually)"
+  fi
+}
+
 ## mac-only checks
 if [ "$system_type" = "Darwin" ]; then
   ## iCloud Drive link (only meaningful when iCloud is signed in)
@@ -267,14 +302,7 @@ if [ "$system_type" = "Darwin" ]; then
     warn "mas not installed (in the Brewfile; run brew bundle)"
   fi
 
-  ## ssh identities: either declared in config.d or loaded into ssh-agent
-  if grep -rq "IdentityFile\|IdentityAgent" "$HOME/.ssh/config.d/" 2>/dev/null; then
-    pass "ssh identity configured in config.d"
-  elif ssh-add -l >/dev/null 2>&1; then
-    pass "ssh identities loaded in ssh-agent ($(ssh-add -l | wc -l | tr -d ' ') key(s))"
-  else
-    warn "no IdentityFile/IdentityAgent in $HOME/.ssh/config.d/ and no keys in ssh-agent"
-  fi
+  check_ssh_identities
 else
   info "mac-only checks skipped (system: ${system_type})"
 fi
@@ -297,33 +325,7 @@ if [ "$system_type" = "Linux" ]; then
     fi
   done
 
-  # per-account git auth relies on keys in ~/.ssh (provisioned manually,
-  # machine-local — never in the repo). The keys that matter are the ones the
-  # per-identity ~/.gitconfig.d sshCommand entries point at (e.g.
-  # chadhs-omtower); a conventional id_* private key is the fallback. No
-  # `ls glob1 glob2` tricks: one unmatched glob makes ls exit non-zero even
-  # when other matches exist (the old check false-alarmed on ed25519-only
-  # setups).
-  referenced_keys="$(grep -h -o 'ssh -i [^"]*' "$HOME"/.gitconfig.d/* 2>/dev/null | sed 's|^ssh -i ||' | sort -u)"
-  if [ -n "$referenced_keys" ]; then
-    missing_keys=""
-    # shellcheck disable=SC2086  # one path per line, no spaces expected
-    for key in $referenced_keys; do
-      case "$key" in
-        \~*) key="$HOME${key#\~}" ;;
-      esac
-      [ -f "$key" ] || missing_keys="$missing_keys $key"
-    done
-    if [ -z "$missing_keys" ]; then
-      pass "ssh keys referenced by gitconfig.d present in ~/.ssh"
-    else
-      fail "gitconfig.d references missing ssh keys:$missing_keys (copy the per-account keys to ~/.ssh)"
-    fi
-  elif [ -n "$(find "$HOME/.ssh" -maxdepth 1 -type f -name 'id_*' ! -name '*.pub' 2>/dev/null)" ]; then
-    pass "ssh keys present in ~/.ssh (id_* convention)"
-  else
-    warn "no ssh keys in ~/.ssh and none referenced by gitconfig.d (copy per-account keys manually)"
-  fi
+  check_ssh_identities
 
   # authoritative login shell from passwd, not $SHELL (may predate a chsh)
   login_shell="$(getent passwd "$(id -un)" | cut -d: -f7)"
