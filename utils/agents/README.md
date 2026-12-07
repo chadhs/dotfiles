@@ -12,8 +12,8 @@ into `~/.agents/skills` as per-skill symlinks.
 machine-only skills (company-specific, throwaways) go in
 `~/.agents/skills-local/`. re-run `deploy.sh` after adding one so it is
 linked into the merge dir. a local skill with the same name as a shared
-skill wins on that machine. deploy also drops names from the merge dir
-that no longer exist in shared or local.
+skill wins on that machine. deploy prunes its own stale links and preserves
+existing skill directories and third-party links.
 
 `scripts/doctor.sh` checks these links.
 
@@ -50,13 +50,16 @@ directories. [Cursor](https://cursor.com/docs/skills) and
 [Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills)
 also discover `~/.agents/skills` directly.
 
-`~/.claude/skills` and `~/.gemini/config/skills` layouts are
-platform-dependent (same logic in `deploy.sh` and `doctor.sh`):
+the same link rules apply on macOS and Omarchy.
 
-- **omarchy:** real directories. omarchy owns package skills
-  (`omarchy`, `omarchy-app`, `diagnose-crash`, ...). deploy adds our skills
-  per-skill alongside those and never clobbers a package-managed name.
-- **mac / plain linux:** symlinks to `~/.agents/skills`.
+- if `~/.claude/skills` or `~/.gemini/config/skills` is already a real directory,
+  deploy adds individual links alongside existing skills. Omarchy populates
+  these directories with package-managed skills such as `omarchy` and `diagnose-crash`.
+- if the skills path is missing or already a symlink, deploy links it to
+  `~/.agents/skills`.
+
+T3 supplies the Antigravity ACP runtime. The shared skills path works with
+that runtime even when the standalone Antigravity CLI is absent.
 
 project skills in an opened repo's `.claude/skills/` or `.agents/skills/`
 still load regardless of the user-scope layout.

@@ -148,39 +148,63 @@ else
 fi
 
 ## agent skills
-# ~/.claude/skills and ~/.gemini/config/skills layouts are platform-dependent:
-# - real dir: omarchy owns it (per-skill links into /usr/share/omarchy/...);
-#   deploy.sh merges our skills into it per-skill alongside omarchy's. If a
-#   name is held by an omarchy-managed skill, ours is shadowed — WARN.
-# - symlink: plain platforms — must point at the ~/.agents/skills merge dir.
+shared_skills="$DOTFILES/utils/agents/skills"
+local_skills="$HOME/.agents/skills-local"
+merged_skills="$HOME/.agents/skills"
+
+check_skill_entries(){
+  skill_dir="$1"; skill_label="$2"; short_path="$3"
+  for skill in "$shared_skills"/* "$local_skills"/*; do
+    [ -d "$skill" ] || continue
+    name="${skill##*/}"
+    if [ "$skill" = "$shared_skills/$name" ] && [ -d "$local_skills/$name" ]; then
+      continue
+    fi
+    expected="$skill"
+    if [ "$skill_dir" != "$merged_skills" ]; then
+      merged_entry="$merged_skills/$name"
+      if [ "$skill" != "$shared_skills/$name" ] || { [ -d "$merged_entry" ] && [ "$(readlink "$merged_entry" 2>/dev/null)" != "$skill" ]; }; then
+        expected="$merged_entry"
+      fi
+    fi
+
+    skill_path="$skill_dir/$name"
+    if [ -d "$skill_path" ]; then
+      if [ ! -L "$skill_path" ]; then
+        warn "${skill_label} ${name}: shadowed by a real directory in ${short_path}"
+        continue
+      fi
+      case "$(readlink "$skill_path")" in
+        "$DOTFILES/"*|"$local_skills/"*) managed_link=true ;;
+        "$merged_skills/"*)
+          managed_link=false
+          [ "$skill_dir" = "$merged_skills" ] || managed_link=true ;;
+        *) managed_link=false ;;
+      esac
+      if [ "$managed_link" = false ]; then
+        warn "${skill_label} ${name}: shadowed by a package or third-party link in ${short_path}"
+        continue
+      fi
+    fi
+    check_link "${skill_label} ${name}" "$skill_path" "$expected"
+  done
+}
+
+# Consumer roots can be real directories or links to the shared merge directory.
 check_skill_target(){
   tool_label="$1"; target_dir="$2"; short_path="$3"
   if [ -d "$target_dir" ] && [ ! -L "$target_dir" ]; then
-    for skill in "$DOTFILES"/utils/agents/skills/*; do
-      [ -d "$skill" ] || continue
-      name="$(basename "$skill")"
-      if [ -e "$target_dir/$name" ] && [ ! -L "$target_dir/$name" ]; then
-        warn "${tool_label} skill ${name}: shadowed by a real dir in ${short_path}"
-      elif [ -L "$target_dir/$name" ] && [ "$(readlink "$target_dir/$name")" != "$skill" ]; then
-        warn "${tool_label} skill ${name}: shadowed by an omarchy-managed (or foreign) skill"
-      else
-        check_link "${tool_label} skill ${name}" "$target_dir/$name" "$skill"
-      fi
-    done
+    check_skill_entries "$target_dir" "${tool_label} skill" "$short_path"
   else
-    check_link "${short_path}" "$target_dir" "$HOME/.agents/skills"
+    check_link "${short_path}" "$target_dir" "$merged_skills"
   fi
 }
 check_skill_target "claude" "$HOME/.claude/skills" ".claude/skills"
 check_skill_target "antigravity" "$HOME/.gemini/config/skills" ".gemini/config/skills"
-if [ -d "$HOME/.agents/skills" ]; then
-  for skill in "$DOTFILES"/utils/agents/skills/*; do
-    [ -d "$skill" ] || continue
-    name="$(basename "$skill")"
-    check_link "skill ${name}" "$HOME/.agents/skills/$name" "$skill"
-  done
+if [ -d "$merged_skills" ]; then
+  check_skill_entries "$merged_skills" "skill" ".agents/skills"
 else
-  fail "$HOME/.agents/skills merge dir missing (run deploy.sh)"
+  fail "$merged_skills merge dir missing (run deploy.sh)"
 fi
 
 ## mac-only checks

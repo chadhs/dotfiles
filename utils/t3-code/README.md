@@ -1,7 +1,7 @@
 # t3 code
 
 [T3 Code](https://github.com/pingdotgg/t3code) drives local agent CLIs
-(Claude Code, Codex, Cursor, Grok Build, OpenCode). it does not take an
+(Antigravity, Claude Code, Codex, Cursor, Grok Build, OpenCode). it does not take an
 OpenRouter key as a global BYOK setting the way T3 Chat does.
 
 **preferred OpenRouter path: configure it in OpenCode, then use OpenCode
@@ -22,6 +22,10 @@ On a fresh Arch/Omarchy setup, `deploy.sh` runs
 AppImage is absent. Existing installs retain their current channel. Updates
 and channel switching belong to T3 itself, not the AUR update script.
 `doctor.sh` verifies the executable AppImage and matching launcher.
+
+T3 Code installs and manages its Antigravity ACP runtime. A standalone
+Antigravity CLI is optional. On macOS and Omarchy, `deploy.sh` syncs skills
+to `~/.gemini/config/skills`, which T3 links into its Antigravity provider profile.
 
 Themes live in this folder. The OpenRouter key stays in OpenCode's auth
 store (and optionally T3 env vars), never in this repo or `links.conf`.

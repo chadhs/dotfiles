@@ -112,50 +112,49 @@ link_skills_from(){
     case "$name" in
       .*) continue ;;
     esac
-    ln -sfn "$skill" "$dest/$name"
+    skill_target="$dest/$name"
+    if [ -L "$skill_target" ]; then
+      case "$(readlink "$skill_target")" in
+        "$DOTFILES_ROOT/"*|"$HOME/dotfiles/"*|"$local_dir/"*) ;;
+        *) continue ;;
+      esac
+    elif [ -e "$skill_target" ]; then
+      continue
+    fi
+    ln -sfn "$skill" "$skill_target"
   done
 }
 
 # Mirror managed skills from ~/.agents/skills into a consumer skills dir
-# (~/.claude/skills or ~/.gemini/config/skills). Layout is platform-dependent:
-# - real dir (omarchy owns it, per-skill links into /usr/share/omarchy/...):
-#   merge our skills into it per-skill alongside omarchy's, never clobbering
-#   package-managed names
-# - symlink or missing: point it at the merge dir (mac and plain linux)
+# (~/.claude/skills or ~/.gemini/config/skills). Add individual links to
+# existing real directories, such as those populated by Omarchy. Otherwise
+# link the whole directory to the merge dir.
 sync_skill_target(){
   target_dir="$1"
   mkdir -p "$(dirname "$target_dir")"
   if [ -d "$target_dir" ] && [ ! -L "$target_dir" ]; then
-    # omarchy-managed real dir: add our skills per-skill, leave package-managed
-    # names (e.g. omarchy's own skills) untouched. Only links pointing into our
-    # dotfiles or ~/.agents trees are ours to manage.
+    # Preserve existing real entries and links owned by packages or other tools.
     for entry in "$dest"/*; do
       [ -d "$entry" ] || continue
       name="$(basename "$entry")"
       case "$name" in
         .*) continue ;;
       esac
-      if [ -L "$entry" ]; then
-        case "$(readlink "$entry")" in
-          "$DOTFILES_ROOT/"*|"$HOME/dotfiles/"*|"$local_dir/"*) ;;
-          # foreign symlink (e.g. omarchy's /usr/share/omarchy/...): skip
-          *) continue ;;
-        esac
+      # Omit link-only skills that belong to another tool. A shared or local
+      # skill can still be linked here when its name is occupied in the merge dir.
+      if [ -L "$entry" ] && [ ! -d "$shared/$name" ] && [ ! -d "$local_dir/$name" ]; then
+        continue
       fi
       target="$target_dir/$name"
-      # Shared dotfiles skills link directly into the repo (matches doctor.sh);
-      # local overrides and real dirs in ~/.agents/skills (e.g. omacal) link
-      # via ~/.agents/skills so ownership stays under $HOME/.agents/.
-      if [ -d "$local_dir/$name" ]; then
-        source="$dest/$name"
-      elif [ -d "$shared/$name" ]; then
+      # Preserve direct repo links for shared skills. Everything else follows
+      # the merge directory, including a protected entry that holds the name.
+      source="$entry"
+      if [ -L "$entry" ] && [ "$(readlink "$entry")" = "$shared/$name" ]; then
         source="$shared/$name"
-      else
-        source="$dest/$name"
       fi
       if [ -L "$target" ]; then
         case "$(readlink "$target")" in
-          "$DOTFILES_ROOT/"*|"$HOME/dotfiles/"*|"$HOME/.agents/"*) ln -sfn "$source" "$target" ;;
+          "$DOTFILES_ROOT/"*|"$HOME/dotfiles/"*|"$local_dir/"*|"$dest/"*) ln -sfn "$source" "$target" ;;
           # omarchy-managed or foreign: leave alone
         esac
       elif [ ! -e "$target" ]; then
@@ -168,7 +167,7 @@ sync_skill_target(){
       name="$(basename "$target")"
       [ -e "$dest/$name" ] && continue
       case "$(readlink "$target")" in
-        "$DOTFILES_ROOT/"*|"$HOME/dotfiles/"*|"$HOME/.agents/"*) rm -f "$target" ;;
+        "$DOTFILES_ROOT/"*|"$HOME/dotfiles/"*|"$local_dir/"*|"$dest/"*) rm -f "$target" ;;
       esac
     done
   elif [ -L "$target_dir" ] || [ ! -e "$target_dir" ]; then
