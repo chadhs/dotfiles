@@ -148,26 +148,31 @@ else
 fi
 
 ## agent skills
-# ~/.claude/skills layout is platform-dependent:
+# ~/.claude/skills and ~/.gemini/config/skills layouts are platform-dependent:
 # - real dir: omarchy owns it (per-skill links into /usr/share/omarchy/...);
 #   deploy.sh merges our skills into it per-skill alongside omarchy's. If a
 #   name is held by an omarchy-managed skill, ours is shadowed — WARN.
 # - symlink: plain platforms — must point at the ~/.agents/skills merge dir.
-if [ -d "$HOME/.claude/skills" ] && [ ! -L "$HOME/.claude/skills" ]; then
-  for skill in "$DOTFILES"/utils/agents/skills/*; do
-    [ -d "$skill" ] || continue
-    name="$(basename "$skill")"
-    if [ -e "$HOME/.claude/skills/$name" ] && [ ! -L "$HOME/.claude/skills/$name" ]; then
-      warn "claude skill ${name}: shadowed by a real dir in .claude/skills"
-    elif [ -L "$HOME/.claude/skills/$name" ] && [ "$(readlink "$HOME/.claude/skills/$name")" != "$skill" ]; then
-      warn "claude skill ${name}: shadowed by an omarchy-managed (or foreign) skill"
-    else
-      check_link "claude skill ${name}" "$HOME/.claude/skills/$name" "$skill"
-    fi
-  done
-else
-  check_link ".claude/skills" "$HOME/.claude/skills" "$HOME/.agents/skills"
-fi
+check_skill_target(){
+  tool_label="$1"; target_dir="$2"; short_path="$3"
+  if [ -d "$target_dir" ] && [ ! -L "$target_dir" ]; then
+    for skill in "$DOTFILES"/utils/agents/skills/*; do
+      [ -d "$skill" ] || continue
+      name="$(basename "$skill")"
+      if [ -e "$target_dir/$name" ] && [ ! -L "$target_dir/$name" ]; then
+        warn "${tool_label} skill ${name}: shadowed by a real dir in ${short_path}"
+      elif [ -L "$target_dir/$name" ] && [ "$(readlink "$target_dir/$name")" != "$skill" ]; then
+        warn "${tool_label} skill ${name}: shadowed by an omarchy-managed (or foreign) skill"
+      else
+        check_link "${tool_label} skill ${name}" "$target_dir/$name" "$skill"
+      fi
+    done
+  else
+    check_link "${short_path}" "$target_dir" "$HOME/.agents/skills"
+  fi
+}
+check_skill_target "claude" "$HOME/.claude/skills" ".claude/skills"
+check_skill_target "antigravity" "$HOME/.gemini/config/skills" ".gemini/config/skills"
 if [ -d "$HOME/.agents/skills" ]; then
   for skill in "$DOTFILES"/utils/agents/skills/*; do
     [ -d "$skill" ] || continue

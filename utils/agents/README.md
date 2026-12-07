@@ -30,7 +30,8 @@ structure and `unslop` priority for wording when both apply.
 
 Say `stop adhd mode` or `normal mode` to disable it for the current
 session. New sessions start with it enabled again. The bundled Gemini
-command is an upstream reference; Gemini is not configured by this repo.
+command is an upstream reference; Antigravity loads `SKILL.md` directly
+from `~/.gemini/config/skills`.
 
 ## who loads what
 
@@ -38,6 +39,7 @@ command is an upstream reference; Gemini is not configured by this repo.
 | --- | --- |
 | Codex, Cursor, and their T3 threads | `~/.agents/skills` |
 | Claude Code, and T3 Claude threads | `~/.claude/skills` |
+| Antigravity, and T3 Antigravity threads | `~/.gemini/config/skills` (T3 symlinks its provider `config/skills` here) |
 | OpenCode, and T3 OpenCode threads | `~/.agents/skills`, `~/.claude/skills`, and `~/.config/opencode/skills` |
 | GitHub Copilot | `~/.agents/skills` and `~/.copilot/skills` |
 | Cursor Agent Skills under `~/.cursor/skills-cursor/` | Cursor only. T3 Claude threads never see them |
@@ -48,16 +50,16 @@ directories. [Cursor](https://cursor.com/docs/skills) and
 [Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills)
 also discover `~/.agents/skills` directly.
 
-`~/.claude/skills` layout is platform-dependent (same logic in
-`deploy.sh` and `doctor.sh`):
+`~/.claude/skills` and `~/.gemini/config/skills` layouts are
+platform-dependent (same logic in `deploy.sh` and `doctor.sh`):
 
-- **omarchy:** a real directory. omarchy owns package skills
-  (`omarchy`, `omacal`, `diagnose-crash`, ...). deploy adds our skills
+- **omarchy:** real directories. omarchy owns package skills
+  (`omarchy`, `omarchy-app`, `diagnose-crash`, ...). deploy adds our skills
   per-skill alongside those and never clobbers a package-managed name.
-- **mac / plain linux:** a symlink to `~/.agents/skills`.
+- **mac / plain linux:** symlinks to `~/.agents/skills`.
 
-project skills in an opened repo's `.claude/skills/` still load in
-Claude Code / T3 regardless of the user-scope layout.
+project skills in an opened repo's `.claude/skills/` or `.agents/skills/`
+still load regardless of the user-scope layout.
 
 ## t3 code + openrouter
 
