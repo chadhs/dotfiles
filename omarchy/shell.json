@@ -73,18 +73,15 @@
           "id": "omarchy.elsewhen",
           "cities": [
             {
-              "name": "Orlando",
+              "name": "New York",
               "zone": "America/New_York",
               "people": [
                 "Eastern"
               ]
             },
             {
-              "name": "Mukwonago",
+              "name": "Chicago",
               "zone": "America/Chicago",
-              "lat": 42.86668,
-              "lon": -88.33343,
-              "region": "Wisconsin, US",
               "people": [
                 "Central"
               ]
@@ -92,15 +89,12 @@
             {
               "name": "Denver",
               "zone": "America/Denver",
-              "lat": 39.73915,
-              "lon": -104.9847,
-              "region": "Colorado, US",
               "people": [
                 "Mountain"
               ]
             },
             {
-              "name": "San Francisco",
+              "name": "Los Angeles",
               "zone": "America/Los_Angeles",
               "people": [
                 "Pacific"
