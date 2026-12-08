@@ -1,0 +1,7 @@
+interface:
+  display_name: "Address Feedback"
+  short_description: "Address PR/MR feedback, resolve threads, and request re-reviews"
+  default_prompt: "Use $address-feedback to review all PR or MR feedback, make code changes or reply, resolve each addressed thread, and request re-reviews from everyone who provided feedback."
+
+policy:
+  allow_implicit_invocation: true
