@@ -51,6 +51,8 @@ Defined in [shortcuts.ahk](shortcuts.ahk) and loaded automatically by `moom.ahk`
 | --- | --- | --- |
 | `Ctrl+Win+Shift+4` | Global | Open Snipping Tool capture overlay via `ms-screenclip:` |
 | `Win+E` | Classic and New Outlook | Archive selected message via `Backspace` |
+| `Win+W` | Global | Close tab in multi-tab apps (browsers, VS Code, T3 Code, File Explorer, Notepad, Windows Terminal), or close the focused window elsewhere |
+| `Win+Q` | Global | Quit the focused app by closing all of its visible windows (skips desktop, taskbar, and shell surfaces) |
 
 The script uses each monitor's work area and scaling. `Gap` in `moom.ahk` defaults to zero. `F` leaves the window in its normal state and keeps the taskbar visible. `R` restores the most recent script action only when that window is focused. Manual moves do not enter the undo history. Apps that enforce a minimum size may not fit every placement, and elevated apps ignore non-elevated hooks.
 
