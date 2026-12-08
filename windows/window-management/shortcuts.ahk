@@ -4,9 +4,9 @@ if A_LineFile = A_ScriptFullPath
     throw Error("Run moom.ahk instead; it loads shortcuts.ahk with shared modifier tracking.")
 
 class Shortcuts {
-    ; Matches PowerToys KeyboardManagerConstants::KEYBOARDMANAGER_SHORTCUT_FLAG so
-    ; Keyboard Manager skips both single-key (LWin->LCtrl) and shortcut (RWin+V->LCtrl+V) remaps.
-    static PowerToysShortcutFlag := 0x101
+    static WinHeldCtrl := false
+    static AltTabActive := false
+
     static ProtectedClasses := "^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd|NotifyIconOverflowWindow|TopLevelWindowForOverflowXamlIsland|Shell_InputSwitchTopLevelWindow)$"
     static ProtectedExes := Map(
         "searchhost.exe", true,
@@ -14,6 +14,20 @@ class Shortcuts {
         "shellexperiencehost.exe", true,
         "lockapp.exe", true,
         "textinputhost.exe", true
+    )
+
+    ; Apps where Alt+Backspace / Alt+Delete already act as Meta word deletion natively.
+    static WordDeleteExcludedExes := Map(
+        "windowsterminal.exe", true,
+        "wezterm-gui.exe", true,
+        "alacritty.exe", true,
+        "ghostty.exe", true,
+        "mintty.exe", true,
+        "conhost.exe", true,
+        "pwsh.exe", true,
+        "powershell.exe", true,
+        "cmd.exe", true,
+        "emacs.exe", true
     )
 
     ; Multi-tab apps where Win+W closes a tab instead of the whole window (macOS Cmd+W).
@@ -42,24 +56,105 @@ class Shortcuts {
         "windowsterminal.exe", "^+w"
     )
 
+    static RegisterWinRemap(host) {
+        ; Map both Left and Right Win to LCtrl inside AutoHotkey so Win+L never locks
+        ; Windows, Win+Click acts as Ctrl+Click, and physical Ctrl stays separate.
+        HotIf
+        Hotkey "*LWin", this.OnWinDown.Bind(this, host, "LWin"), "P1"
+        Hotkey "*LWin up", this.OnWinUp.Bind(this, host, "LWin"), "P1"
+        Hotkey "*RWin", this.OnWinDown.Bind(this, host, "RWin"), "P1"
+        Hotkey "*RWin up", this.OnWinUp.Bind(this, host, "RWin"), "P1"
+    }
+
     static Register(host) {
-        ; Ctrl+Win+Shift+4 launches Snipping Tool directly via URI so PowerToys cannot interfere.
+        ; Ctrl+Win+Shift+4 launches Snipping Tool directly via URI.
         HotIf host.Match.Bind(host, 11, false)
         Hotkey "*^+4", this.HandleSnippingTool.Bind(this)
 
-        ; Win+E archives the selected email in Outlook. Use *e so repeated presses
-        ; while holding Left Win still match after Send "{Backspace}" releases LCtrl.
+        ; Win+E archives the selected email in Outlook.
         HotIf this.MatchOutlookArchive.Bind(this, host)
-        Hotkey "*e", this.HandleOutlookArchive.Bind(this)
+        Hotkey "*e", this.HandleOutlookArchive.Bind(this, host)
 
-        ; Mac-style Win+W (close tab or focused window) and Win+Q (quit entire app).
+        ; Mac-style Win+W (close tab or focused window), Win+Q (quit app), and Win+Space (Command Palette).
         HotIf this.MatchWinOnly.Bind(this, host)
-        Hotkey "*w", this.HandleCloseWindow.Bind(this)
+        Hotkey "*w", this.HandleCloseWindow.Bind(this, host)
         Hotkey "*q", this.HandleQuitApp.Bind(this)
+        Hotkey "*Space", this.HandleCommandPalette.Bind(this)
 
-        ; Win+Alt+C opens Windows Clipboard History (Win+V) without triggering PowerToys remaps.
+        ; Mac-style Cmd+Tab app switcher (keeps physical Ctrl+Tab free for app tabs).
+        HotIf this.MatchWinWithOptionalShift.Bind(this, host)
+        Hotkey "*Tab", this.HandleAppSwitch.Bind(this, host)
+
+        ; Line and document navigation/selection (macOS Cmd+Arrow / Cmd+Shift+Arrow).
+        HotIf this.MatchWinNavigation.Bind(this, host)
+        Hotkey "*Left", this.HandleLineMove.Bind(this, host, "Home")
+        Hotkey "*Right", this.HandleLineMove.Bind(this, host, "End")
+        Hotkey "*Up", this.HandleDocumentMove.Bind(this, host, "Home")
+        Hotkey "*Down", this.HandleDocumentMove.Bind(this, host, "End")
+
+        ; Delete to line start (macOS Cmd+Backspace -> Shift+Home, Backspace).
+        HotIf this.MatchLineDelete.Bind(this, host)
+        Hotkey "*Backspace", this.HandleDeleteLineStart.Bind(this, host)
+
+        ; Word navigation and selection (macOS Option+Arrow / Option+Shift+Arrow).
+        HotIf this.MatchWordMove.Bind(this, host)
+        Hotkey "*Left", this.HandleWordAction.Bind(this, "Left")
+        Hotkey "*Right", this.HandleWordAction.Bind(this, "Right")
+
+        ; Word deletion (macOS Option+Backspace / Option+Delete).
+        HotIf this.MatchWordDelete.Bind(this, host)
+        Hotkey "*Backspace", this.HandleWordAction.Bind(this, "Backspace")
+        Hotkey "*Delete", this.HandleWordAction.Bind(this, "Delete")
+
+        ; Win+Alt+C opens Windows Clipboard History (Win+V).
         HotIf host.Match.Bind(host, 5, false)
         Hotkey "*!c", this.HandleClipboardHistory.Bind(this)
+    }
+
+    static ResetState() {
+        this.WinHeldCtrl := false
+        this.AltTabActive := false
+    }
+
+    static OnWinDown(host, side, *) {
+        if side = "LWin" {
+            if host.LWinDown
+                return
+            host.LWinDown := true
+        } else {
+            if host.RWinDown
+                return
+            host.RWinDown := true
+        }
+        if !this.AltTabActive && !GetKeyState("LCtrl") {
+            Send "{Blind}{LCtrl down}"
+            this.WinHeldCtrl := true
+        }
+    }
+
+    static OnWinUp(host, side, *) {
+        if side = "LWin"
+            host.LWinDown := false
+        else
+            host.RWinDown := false
+        if host.LWinDown || host.RWinDown
+            return
+        if this.AltTabActive {
+            this.AltTabActive := false
+            this.WinHeldCtrl := false
+            Send "{Blind}{LAlt up}"
+            return
+        }
+        if this.WinHeldCtrl {
+            this.WinHeldCtrl := false
+            if !GetKeyState("LCtrl", "P")
+                Send "{Blind}{LCtrl up}"
+        }
+    }
+
+    static RestoreWinCtrlIfHeld(host) {
+        if (host.LWinDown || host.RWinDown) && !this.AltTabActive && this.WinHeldCtrl && !GetKeyState("LCtrl")
+            Send "{Blind}{LCtrl down}"
     }
 
     static MatchWinOnly(host, *) {
@@ -67,6 +162,38 @@ class Shortcuts {
             return false
         return host.Modifiers(true, GetKeyState("Ctrl", "P"),
             GetKeyState("Alt", "P"), GetKeyState("Shift", "P")) = 1
+    }
+
+    static MatchWinWithOptionalShift(host, *) {
+        if !(host.LWinDown || host.RWinDown)
+            return false
+        mods := host.Modifiers(true, GetKeyState("Ctrl", "P"),
+            GetKeyState("Alt", "P"), GetKeyState("Shift", "P"))
+        return mods = 1 || mods = 9
+    }
+
+    static MatchWinNavigation(host, *) {
+        return !this.AltTabActive && this.MatchWinWithOptionalShift(host)
+    }
+
+    static MatchLineDelete(host, *) {
+        if this.AltTabActive || !this.MatchWinOnly(host)
+            return false
+        return !this.IsLineDeleteExcluded()
+    }
+
+    static MatchWordMove(host, *) {
+        mods := host.Modifiers(host.WinPressed(), GetKeyState("Ctrl", "P"),
+            GetKeyState("Alt", "P"), GetKeyState("Shift", "P"))
+        return mods = 4 || mods = 12
+    }
+
+    static MatchWordDelete(host, *) {
+        mods := host.Modifiers(host.WinPressed(), GetKeyState("Ctrl", "P"),
+            GetKeyState("Alt", "P"), GetKeyState("Shift", "P"))
+        if mods != 4
+            return false
+        return !this.IsWordDeleteExcluded()
     }
 
     static MatchOutlookArchive(host, *) {
@@ -84,65 +211,101 @@ class Shortcuts {
         } finally KeyWait "4"
     }
 
-    static HandleOutlookArchive(*) {
-        try Send "{Backspace}"
-        finally KeyWait "e"
+    static HandleOutlookArchive(host, *) {
+        try {
+            if GetKeyState("LCtrl")
+                Send "{Blind}{LCtrl up}"
+            Send "{Backspace}"
+            this.RestoreWinCtrlIfHeld(host)
+        } finally KeyWait "e"
+    }
+
+    static HandleCommandPalette(*) {
+        static hideError := () => ToolTip()
+        try {
+            this.WinHeldCtrl := false
+            if GetKeyState("LCtrl")
+                Send "{Blind}{LCtrl up}"
+            Send "#{Space}"
+        } catch Error as err {
+            ToolTip "Shortcuts: " err.Message
+            SetTimer hideError, -2500
+        } finally KeyWait "Space"
     }
 
     static HandleClipboardHistory(*) {
         static hideError := () => ToolTip()
-        try this.OpenClipboardHistory()
-        catch Error as err {
+        try {
+            this.WinHeldCtrl := false
+            this.ReleaseLogicalAlt()
+            if GetKeyState("LCtrl")
+                Send "{Blind}{LCtrl up}"
+            Send "#v"
+        } catch Error as err {
             ToolTip "Shortcuts: " err.Message
             SetTimer hideError, -2500
         } finally KeyWait "c"
     }
 
-    static OpenClipboardHistory() {
-        this.SendKeyInputs(this.ClipboardHistoryEvents(), this.PowerToysShortcutFlag)
-    }
-
-    static ClipboardHistoryEvents() {
-        events := [[0xE8, 0], [0xE8, 2]]  ; Mask Alt menu bar and Start Menu before releasing modifiers.
-        for mod in [
-            ["LCtrl", 0xA2, 2], ["RCtrl", 0xA3, 3],
-            ["LAlt", 0xA4, 2], ["RAlt", 0xA5, 3],
-            ["LWin", 0x5B, 3], ["RWin", 0x5C, 3],
-            ["LShift", 0xA0, 2], ["RShift", 0xA1, 2]
-        ] {
-            if GetKeyState(mod[1])
-                events.Push([mod[2], mod[3]])
+    static HandleAppSwitch(host, *) {
+        if !this.AltTabActive {
+            this.AltTabActive := true
+            this.WinHeldCtrl := false
+            if GetKeyState("LCtrl")
+                Send "{Blind}{LCtrl up}"
+            Send "{Blind}{LAlt down}{Tab}"
+        } else {
+            Send "{Blind}{Tab}"
         }
-        events.Push([0x5B, 1], [0x56, 0], [0x56, 2], [0x5B, 3])  ; LWin+V
-        return events
     }
 
-    static SendKeyInputs(events, extraInfo := 0) {
-        buf := this.BuildKeyInputs(events, extraInfo, &inputSize)
-        sent := DllCall("user32\SendInput", "uint", events.Length, "ptr", buf, "int", inputSize, "uint")
-        if sent != events.Length
-            throw OSError()
+    static HandleLineMove(host, key, *) {
+        if GetKeyState("LCtrl")
+            Send "{Blind}{LCtrl up}"
+        Send "{Blind}{" key "}"
+        this.RestoreWinCtrlIfHeld(host)
     }
 
-    static BuildKeyInputs(events, extraInfo := 0, &inputSize?) {
-        inputSize := A_PtrSize = 8 ? 40 : 28
-        extraOffset := A_PtrSize = 8 ? 24 : 16
-        buf := Buffer(events.Length * inputSize, 0)
-        for index, ev in events {
-            offset := (index - 1) * inputSize
-            vk := ev[1]
-            flags := ev[2]
-            scan := DllCall("user32\MapVirtualKeyW", "uint", vk, "uint", 0, "uint")
-            NumPut "uint", 1, buf, offset                    ; INPUT_KEYBOARD
-            NumPut "ushort", vk, buf, offset + A_PtrSize     ; ki.wVk
-            NumPut "ushort", scan, buf, offset + A_PtrSize + 2
-            NumPut "uint", flags, buf, offset + A_PtrSize + 4
-            NumPut "uptr", extraInfo, buf, offset + extraOffset
+    static HandleDocumentMove(host, key, *) {
+        if GetKeyState("LCtrl") {
+            Send "{Blind}{" key "}"
+        } else {
+            Send "{Blind}{LCtrl down}{" key "}{LCtrl up}"
+            this.RestoreWinCtrlIfHeld(host)
         }
-        return buf
     }
 
-    static HandleCloseWindow(*) {
+    static HandleDeleteLineStart(host, *) {
+        try {
+            if GetKeyState("LCtrl")
+                Send "{Blind}{LCtrl up}"
+            Send "+{Home}{Backspace}"
+            this.RestoreWinCtrlIfHeld(host)
+        } finally KeyWait "Backspace"
+    }
+
+    static HandleWordAction(key, *) {
+        this.ReleaseLogicalAlt()
+        if GetKeyState("LCtrl") {
+            Send "{Blind}{" key "}"
+        } else {
+            Send "{Blind}{LCtrl down}{" key "}{LCtrl up}"
+        }
+    }
+
+    static ReleaseLogicalAlt() {
+        ; Mask and release logical Alt once so repeated word moves/selections while
+        ; holding Alt do not flicker Alt or activate app menu bars.
+        if GetKeyState("LAlt") || GetKeyState("RAlt") {
+            Send "{Blind}{vkE8}"
+            if GetKeyState("LAlt")
+                Send "{Blind}{LAlt up}"
+            if GetKeyState("RAlt")
+                Send "{Blind}{RAlt up}"
+        }
+    }
+
+    static HandleCloseWindow(host, *) {
         static hideError := () => ToolTip()
         try {
             id := WinActive("A")
@@ -153,6 +316,7 @@ class Shortcuts {
             chord := this.TabCloseShortcut(id)
             if chord != "" {
                 this.SendTabClose(chord)
+                this.RestoreWinCtrlIfHeld(host)
             } else {
                 this.MaskWinIfDown()
                 this.CloseWindow(id)
@@ -182,14 +346,11 @@ class Shortcuts {
     }
 
     static MaskWinIfDown() {
-        ; Prevent the Start Menu from opening on Right Win release when no keystroke was sent.
         if GetKeyState("LWin") || GetKeyState("RWin")
             Send "{Blind}{vkE8}"
     }
 
     static SendTabClose(chord) {
-        ; PowerToys remaps Left Win to LCtrl, so LCtrl is already logically down while
-        ; Left Win is held. Use {Blind} so PowerToys' modifier state is not disturbed.
         if GetKeyState("LCtrl") && !GetKeyState("LWin") && !GetKeyState("RWin") && SubStr(chord, 1, 1) = "^"
             Send "{Blind}" SubStr(chord, 2)
         else
@@ -228,7 +389,7 @@ class Shortcuts {
                 try {
                     cls := WinGetClass(hwnd)
                     if (cls = "CabinetWClass" || cls = "ExploreWClass") && this.IsClosableAppWindow(hwnd)
-                        targets.Push hwnd
+                        targets.Push(hwnd)
                 }
             }
             return targets
@@ -243,7 +404,7 @@ class Shortcuts {
                     continue
                 try {
                     if !this.IsWindowCloaked(hwnd) && this.IsClosableAppWindow(hwnd) && this.UwpAppKey(hwnd) = appKey
-                        targets.Push hwnd
+                        targets.Push(hwnd)
                 }
             }
             return targets
@@ -254,7 +415,7 @@ class Shortcuts {
                 continue
             try {
                 if !this.IsProtectedWindow(hwnd) && this.IsClosableAppWindow(hwnd)
-                    targets.Push hwnd
+                    targets.Push(hwnd)
             }
         }
         return targets
@@ -270,6 +431,46 @@ class Shortcuts {
             return true
         if lowerExe = "explorer.exe" && cls != "CabinetWClass" && cls != "ExploreWClass"
             return true
+        return false
+    }
+
+    static IsWordDeleteExcluded() {
+        try {
+            id := WinActive("A")
+            return id ? this.IsWordDeleteExcludedExe(WinGetProcessName(id)) : false
+        } catch TargetError {
+            return false
+        }
+    }
+
+    static IsWordDeleteExcludedExe(exe) {
+        return this.WordDeleteExcludedExes.Has(StrLower(exe))
+    }
+
+    static IsLineDeleteExcluded() {
+        try {
+            id := WinActive("A")
+            if !id
+                return true
+            exe := WinGetProcessName(id)
+            focusedCtrl := ""
+            try {
+                ctrlHwnd := ControlGetFocus(id)
+                if ctrlHwnd
+                    focusedCtrl := ControlGetClassNN(ctrlHwnd, id)
+            }
+            return this.IsLineDeleteExcludedInfo(exe, focusedCtrl)
+        } catch TargetError {
+            return true
+        }
+    }
+
+    static IsLineDeleteExcludedInfo(exe, focusedCtrl := "") {
+        lowerExe := StrLower(exe)
+        if this.WordDeleteExcludedExes.Has(lowerExe) || this.ProtectedExes.Has(lowerExe)
+            return true
+        if lowerExe = "explorer.exe"
+            return !(focusedCtrl ~= "i)^(Edit|RichEdit)")
         return false
     }
 

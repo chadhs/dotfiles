@@ -4,10 +4,12 @@
 try {
     TestModifiers()
     TestWindowClassification()
-    TestClipboardHistoryInput()
+    TestEditingExclusions()
     TestCloseAndQuitWindows()
+    Shortcuts.RegisterWinRemap(Moom)
     Shortcuts.Register(Moom)
-    FileAppend "Shortcuts modifier matching, classification, clipboard input, close/quit, and hotkey registration passed.`n", "*"
+    Shortcuts.ResetState()
+    FileAppend "Shortcuts modifier matching, classification, editing exclusions, close/quit, and hotkey registration passed.`n", "*"
     ExitApp 0
 } catch Error as err {
     FileAppend err.Message "`n" err.Stack "`n", "**"
@@ -17,17 +19,37 @@ try {
 TestModifiers() {
     Moom.LWinDown := false
     Moom.RWinDown := false
+    Shortcuts.ResetState()
+
     Assert !Shortcuts.MatchWinOnly(Moom), "MatchWinOnly should be false when Win is up"
+    Assert !Shortcuts.MatchWinWithOptionalShift(Moom), "MatchWinWithOptionalShift should be false when Win is up"
+    Assert !Shortcuts.MatchWinNavigation(Moom), "MatchWinNavigation should be false when Win is up"
+
     Moom.LWinDown := true
     Assert Shortcuts.MatchWinOnly(Moom), "MatchWinOnly should be true when LWin is tracked down"
+    Assert Shortcuts.MatchWinWithOptionalShift(Moom), "MatchWinWithOptionalShift should be true for LWin"
+    Assert Shortcuts.MatchWinNavigation(Moom), "MatchWinNavigation should be true for LWin when Alt-Tab is inactive"
+
+    Shortcuts.AltTabActive := true
+    Assert Shortcuts.MatchWinWithOptionalShift(Moom), "Win+Tab should still match while Alt-Tab is active"
+    Assert !Shortcuts.MatchWinNavigation(Moom), "Win+Arrow navigation should yield to Alt-Tab grid while Alt-Tab is active"
+    Shortcuts.AltTabActive := false
+
     Assert Moom.Modifiers(Moom.WinPressed(), 1, 0, 1) = 11, "Ctrl+Win+Shift should resolve to 11 for Snipping Tool"
     Assert Moom.Modifiers(Moom.WinPressed(), 0, 1, 0) = 5, "Win+Alt should resolve to 5 for Clipboard History"
-    Assert Moom.Modifiers(Moom.WinPressed(), 0, 0, 0) = 1, "Win alone should resolve to 1 for Win+E/W/Q"
+    Assert Moom.Modifiers(Moom.WinPressed(), 0, 0, 0) = 1, "Win alone should resolve to 1"
+    Assert Moom.Modifiers(Moom.WinPressed(), 0, 0, 1) = 9, "Win+Shift should resolve to 9"
     Moom.LWinDown := false
+
     Moom.RWinDown := true
     Assert Shortcuts.MatchWinOnly(Moom), "MatchWinOnly should be true when RWin is tracked down"
     Moom.RWinDown := false
+
+    Assert Moom.Modifiers(0, 0, 1, 0) = 4, "Alt alone should resolve to 4 for word moves"
+    Assert Moom.Modifiers(0, 0, 1, 1) = 12, "Alt+Shift should resolve to 12 for word selection"
     Assert !Moom.Bindings()[5].Has("c"), "Win+Alt+C should stay free in Moom for Clipboard History"
+    for mask in [1, 4, 9, 12]
+        Assert !Moom.Bindings().Has(mask), "Shortcut mask " mask " should not collide with Moom bindings"
 }
 
 TestWindowClassification() {
@@ -45,20 +67,17 @@ TestWindowClassification() {
     Assert Shortcuts.TabCloseShortcutFor("emacs.exe", "Emacs") = "", "Emacs should close window instead of sending Ctrl+W"
 }
 
-TestClipboardHistoryInput() {
-    clipEvents := Shortcuts.ClipboardHistoryEvents()
-    Assert clipEvents.Length >= 6, "ClipboardHistoryEvents should include mask keys and LWin+V"
-    Assert clipEvents[-4][1] = 0x5B && clipEvents[-3][1] = 0x56 && clipEvents[-2][1] = 0x56 && clipEvents[-1][1] = 0x5B,
-        "ClipboardHistoryEvents should end with LWin+V press and release"
-    buf := Shortcuts.BuildKeyInputs(clipEvents, Shortcuts.PowerToysShortcutFlag, &inputSize)
-    extraOffset := A_PtrSize = 8 ? 24 : 16
-    Assert inputSize = (A_PtrSize = 8 ? 40 : 28) && buf.Size = clipEvents.Length * inputSize,
-        "INPUT struct size should match Win32 ABI"
-    lastStart := (clipEvents.Length - 4) * inputSize
-    Assert NumGet(buf, lastStart, "uint") = 1 && NumGet(buf, lastStart + A_PtrSize, "ushort") = 0x5B && NumGet(buf, lastStart + A_PtrSize + 4, "uint") = 1,
-        "LWin event should be extended keydown"
-    Assert NumGet(buf, lastStart + extraOffset, "uptr") = 0x101 && NumGet(buf, lastStart + inputSize + extraOffset, "uptr") = 0x101,
-        "Events should carry PowerToys shortcut flag 0x101"
+TestEditingExclusions() {
+    Assert Shortcuts.IsWordDeleteExcludedExe("WindowsTerminal.exe"), "Terminals should keep native Alt+Backspace"
+    Assert Shortcuts.IsWordDeleteExcludedExe("emacs.exe"), "Emacs should keep native Meta+Backspace"
+    Assert !Shortcuts.IsWordDeleteExcludedExe("msedge.exe"), "Browsers should map Alt+Backspace to Ctrl+Backspace"
+    Assert !Shortcuts.IsWordDeleteExcludedExe("T3 Code (Beta).exe"), "T3 Code should map Alt+Backspace to Ctrl+Backspace"
+
+    Assert Shortcuts.IsLineDeleteExcludedInfo("WindowsTerminal.exe", ""), "Terminals should skip Shift+Home line delete"
+    Assert Shortcuts.IsLineDeleteExcludedInfo("emacs.exe", ""), "Emacs should skip Shift+Home line delete"
+    Assert Shortcuts.IsLineDeleteExcludedInfo("explorer.exe", "DirectUIHWND3"), "Explorer file lists should skip Shift+Home line delete"
+    Assert !Shortcuts.IsLineDeleteExcludedInfo("explorer.exe", "Edit1"), "Explorer rename/address edits should allow Win+Backspace"
+    Assert !Shortcuts.IsLineDeleteExcludedInfo("msedge.exe", ""), "Browsers should allow Win+Backspace line delete"
 }
 
 TestCloseAndQuitWindows() {

@@ -38,15 +38,18 @@ class Moom {
         A_MenuMaskKey := "vkE8"
         A_IconTip := notepadOnly ? "Moom keys for Windows (Notepad trial)" : "Moom keys for Windows"
 
-        ; Track Win key edges directly: PowerToys suppresses LWin when remapping
-        ; it to LCtrl, which causes GetKeyState("LWin", "P") to clear LWin to up.
-        HotIf
-        Hotkey "~*LWin", (*) => (this.LWinDown := true), "P1"
-        Hotkey "~*LWin up", (*) => (this.LWinDown := false), "P1"
-        Hotkey "~*RWin", (*) => (this.RWinDown := true), "P1"
-        Hotkey "~*RWin up", (*) => (this.RWinDown := false), "P1"
+        ; Track physical Win key edges directly so Moom and Shortcuts keep Win
+        ; separate from physical Ctrl even while Win is remapped to LCtrl.
+        if notepadOnly {
+            HotIf
+            Hotkey "~*LWin", (*) => (this.LWinDown := true), "P1"
+            Hotkey "~*LWin up", (*) => (this.LWinDown := false), "P1"
+            Hotkey "~*RWin", (*) => (this.RWinDown := true), "P1"
+            Hotkey "~*RWin up", (*) => (this.RWinDown := false), "P1"
+        } else {
+            Shortcuts.RegisterWinRemap(this)
+        }
 
-        ; Match the physical modifiers before Keyboard Manager remaps Left Win.
         for mods, bindings in this.Bindings() {
             HotIf this.Match.Bind(this, mods, notepadOnly)
             for key, action in bindings
@@ -58,7 +61,7 @@ class Moom {
         this.TakeKeyboardPrecedence()
         this.KbmPid := ProcessExist("PowerToys.KeyboardManagerEngine.exe")
         this.ReconnectFn := this.ReconnectIfIdle.Bind(this)
-        ; Reclaim top hook order after boot or a PowerToys restart.
+        ; Reclaim top hook order after boot or if another hook engine starts.
         SetTimer this.WatchPowerToys.Bind(this), 2500
         this.ScheduleReconnect(5000)
         A_TrayMenu.Add("Reconnect keyboard shortcuts", (*) => this.TakeKeyboardPrecedence())
@@ -67,6 +70,7 @@ class Moom {
     static TakeKeyboardPrecedence() {
         this.LWinDown := false
         this.RWinDown := false
+        Shortcuts.ResetState()
         InstallKeybdHook true, true
     }
 
