@@ -50,6 +50,7 @@ Defined in [shortcuts.ahk](shortcuts.ahk) and loaded automatically by `moom.ahk`
 | Keys | Scope | Action |
 | --- | --- | --- |
 | `Ctrl+Win+Shift+4` | Global | Open Snipping Tool capture overlay via `ms-screenclip:` |
+| `Win+Alt+C` | Global | Open Windows Clipboard History (`Win+V`, bypassing PowerToys remaps) |
 | `Win+E` | Classic and New Outlook | Archive selected message via `Backspace` |
 | `Win+W` | Global | Close tab in multi-tab apps (browsers, VS Code, T3 Code, File Explorer, Notepad, Windows Terminal), or close the focused window elsewhere |
 | `Win+Q` | Global | Quit the focused app by closing all of its visible windows (skips desktop, taskbar, and shell surfaces) |
@@ -60,10 +61,11 @@ The Mac task-list shortcut is absent because the live Omarchy keymap uses that c
 
 ## Checks
 
-Run `moom.tests.ahk` with AutoHotkey v2 on a Windows desktop:
+Run `moom.tests.ahk` and `shortcuts.tests.ahk` with AutoHotkey v2 on a Windows desktop:
 
 ```powershell
 & 'C:\tools\AutoHotkey\AutoHotkey64.exe' /ErrorStdOut "$PWD\windows\window-management\moom.tests.ahk"
+& 'C:\tools\AutoHotkey\AutoHotkey64.exe' /ErrorStdOut "$PWD\windows\window-management\shortcuts.tests.ahk"
 ```
 
-The test compares the keymap against `omarchy/hypr/bindings.lua`, verifies `LWin` tracking, checks the 12x8 geometry, and moves a temporary window on the attached displays.
+`moom.tests.ahk` compares the keymap against `omarchy/hypr/bindings.lua`, verifies `LWin` tracking, checks the 12x8 geometry, and moves a temporary window on the attached displays. `shortcuts.tests.ahk` verifies extra shortcut modifier masks, multi-tab and shell window classification, Clipboard History `SendInput` layout, and single-window close vs. full-app quit on temporary windows.

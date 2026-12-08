@@ -4,6 +4,9 @@ if A_LineFile = A_ScriptFullPath
     throw Error("Run moom.ahk instead; it loads shortcuts.ahk with shared modifier tracking.")
 
 class Shortcuts {
+    ; Matches PowerToys KeyboardManagerConstants::KEYBOARDMANAGER_SHORTCUT_FLAG so
+    ; Keyboard Manager skips both single-key (LWin->LCtrl) and shortcut (RWin+V->LCtrl+V) remaps.
+    static PowerToysShortcutFlag := 0x101
     static ProtectedClasses := "^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd|NotifyIconOverflowWindow|TopLevelWindowForOverflowXamlIsland|Shell_InputSwitchTopLevelWindow)$"
     static ProtectedExes := Map(
         "searchhost.exe", true,
@@ -53,6 +56,10 @@ class Shortcuts {
         HotIf this.MatchWinOnly.Bind(this, host)
         Hotkey "*w", this.HandleCloseWindow.Bind(this)
         Hotkey "*q", this.HandleQuitApp.Bind(this)
+
+        ; Win+Alt+C opens Windows Clipboard History (Win+V) without triggering PowerToys remaps.
+        HotIf host.Match.Bind(host, 5, false)
+        Hotkey "*!c", this.HandleClipboardHistory.Bind(this)
     }
 
     static MatchWinOnly(host, *) {
@@ -80,6 +87,59 @@ class Shortcuts {
     static HandleOutlookArchive(*) {
         try Send "{Backspace}"
         finally KeyWait "e"
+    }
+
+    static HandleClipboardHistory(*) {
+        static hideError := () => ToolTip()
+        try this.OpenClipboardHistory()
+        catch Error as err {
+            ToolTip "Shortcuts: " err.Message
+            SetTimer hideError, -2500
+        } finally KeyWait "c"
+    }
+
+    static OpenClipboardHistory() {
+        this.SendKeyInputs(this.ClipboardHistoryEvents(), this.PowerToysShortcutFlag)
+    }
+
+    static ClipboardHistoryEvents() {
+        events := [[0xE8, 0], [0xE8, 2]]  ; Mask Alt menu bar and Start Menu before releasing modifiers.
+        for mod in [
+            ["LCtrl", 0xA2, 2], ["RCtrl", 0xA3, 3],
+            ["LAlt", 0xA4, 2], ["RAlt", 0xA5, 3],
+            ["LWin", 0x5B, 3], ["RWin", 0x5C, 3],
+            ["LShift", 0xA0, 2], ["RShift", 0xA1, 2]
+        ] {
+            if GetKeyState(mod[1])
+                events.Push([mod[2], mod[3]])
+        }
+        events.Push([0x5B, 1], [0x56, 0], [0x56, 2], [0x5B, 3])  ; LWin+V
+        return events
+    }
+
+    static SendKeyInputs(events, extraInfo := 0) {
+        buf := this.BuildKeyInputs(events, extraInfo, &inputSize)
+        sent := DllCall("user32\SendInput", "uint", events.Length, "ptr", buf, "int", inputSize, "uint")
+        if sent != events.Length
+            throw OSError()
+    }
+
+    static BuildKeyInputs(events, extraInfo := 0, &inputSize?) {
+        inputSize := A_PtrSize = 8 ? 40 : 28
+        extraOffset := A_PtrSize = 8 ? 24 : 16
+        buf := Buffer(events.Length * inputSize, 0)
+        for index, ev in events {
+            offset := (index - 1) * inputSize
+            vk := ev[1]
+            flags := ev[2]
+            scan := DllCall("user32\MapVirtualKeyW", "uint", vk, "uint", 0, "uint")
+            NumPut "uint", 1, buf, offset                    ; INPUT_KEYBOARD
+            NumPut "ushort", vk, buf, offset + A_PtrSize     ; ki.wVk
+            NumPut "ushort", scan, buf, offset + A_PtrSize + 2
+            NumPut "uint", flags, buf, offset + A_PtrSize + 4
+            NumPut "uptr", extraInfo, buf, offset + extraOffset
+        }
+        return buf
     }
 
     static HandleCloseWindow(*) {
