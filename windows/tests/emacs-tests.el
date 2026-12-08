@@ -79,6 +79,11 @@
   (should (equal cs/project-ruby-command '("ruby" "-S")))
   (should (equal cs/terminal-toggle-function #'cs/windows-terminal-toggle))
   (should-not cs/auto-install-grammars)
-  (should (string-match-p "cmdproxy\\.exe$" shell-file-name)))
+  (should (string-match-p "cmdproxy\\.exe$" shell-file-name))
+  (should (equal shell-command-switch "-c"))
+  (should-not (member "-" explicit-pwsh.exe-args))
+  (let ((initial-frame-alist '((top . 0) (left . -1) (width . 184) (height . 86))))
+    (cs/windows-keep-frame-on-primary-monitor)
+    (should (equal (alist-get 'left initial-frame-alist) 0))))
 
 ;;; emacs-tests.el ends here
