@@ -502,9 +502,3 @@ end
 
 o.bind("SUPER + E", "Thunderbird: archive", thunderbird_shortcut("CTRL + ALT + SHIFT", "E"))
 o.bind("SUPER + CTRL + M", "Thunderbird: move to folder", thunderbird_shortcut("CTRL + SHIFT", "N"))
-
--- Dictation keys from before Alt + Space and Right Alt became the defaults.
--- Remove these lines to give the keys back to applications.
-if o.dictation_installed and o.dictation_installed() then
-  o.bind("SUPER + CTRL + X", "Toggle dictation", "omarchy-dictation toggle")
-end

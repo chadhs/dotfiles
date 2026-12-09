@@ -113,6 +113,9 @@
     },
     "background": "opaque"
   },
+  "dock": {
+    "visibility": "hidden"
+  },
   "plugins": [
     {
       "id": "io.github.thebenwalther.switchboard"

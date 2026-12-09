@@ -2,38 +2,38 @@ diff --git a/Service.qml b/AnimatedLockService.qml
 similarity index 95%
 rename from Service.qml
 rename to AnimatedLockService.qml
-index a02708e..04b2106 100644
+index cd34971..37144f0 100644
 --- a/Service.qml
 +++ b/AnimatedLockService.qml
-@@ -19,6 +19,8 @@ Item {
+@@ -20,6 +20,8 @@ Item {
    readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
-
+ 
    property bool lockRequested: false
 +  property bool screensaverRequested: false
 +  readonly property bool screensaverActive: screensaverRequested && sessionLock.secure
    property bool pendingSessionLock: false
    property bool authenticatingPassword: false
    property bool fingerprintAuthenticating: false
-@@ -214,13 +216,14 @@ Item {
+@@ -222,13 +224,14 @@ Item {
      if (fingerprintPam.active) fingerprintPam.abort()
    }
-
+ 
 -  function beginLock() {
 +  function beginLock(withScreensaver) {
      if (!passwordPamConfigured) {
        logEvent("lock-denied: missing-pam")
        return false
      }
-
+ 
      resetAuthenticationState()
 +    screensaverRequested = withScreensaver === true
      lockRequested = true
      armBlankTimer()
      logEvent("lock-requested")
-@@ -234,10 +237,17 @@ Item {
+@@ -242,10 +245,17 @@ Item {
      return true
    }
-
+ 
 +  function dismissScreensaver() {
 +    if (!screensaverRequested) return
 +    screensaverRequested = false
@@ -42,43 +42,43 @@ index a02708e..04b2106 100644
 +
    function finishUnlock() {
      if (!root.currentlyLocked()) return
-
+ 
      lockRequested = false
 +    screensaverRequested = false
      pendingSessionLock = false
      sessionLockStabilizeTimer.stop()
      pendingSessionLockTimer.stop()
-@@ -249,6 +259,7 @@ Item {
+@@ -258,6 +268,7 @@ Item {
    }
-
+ 
    function armBlankTimer(delayMs) {
 +    if (screensaverRequested) return
-     idleBlankTimer.interval = delayMs || idleBlankTimer.idleMs
-     idleBlankTimer.armedAt = Date.now()
-     idleBlankTimer.restart()
-@@ -489,6 +500,7 @@ Item {
-
+     var now = Date.now()
+     var targetMs = delayMs || idleBlankTimer.idleMs
+     if (idleBlankTimer.running && idleBlankTimer.armedAt > 0) {
+@@ -515,6 +526,7 @@ Item {
+ 
        if (!locked && root.lockRequested) {
          root.lockRequested = false
 +        root.screensaverRequested = false
          root.pendingSessionLock = false
          sessionLockStabilizeTimer.stop()
          pendingSessionLockTimer.stop()
-@@ -503,11 +515,12 @@ Item {
+@@ -529,11 +541,12 @@ Item {
        Binding { target: lockSurface.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
        Binding { target: lockSurface.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
-
+ 
 -      color: Commons.Color.background
 +      color: root.screensaverRequested ? "black" : Commons.Color.background
-
+ 
        LockView {
          id: lockView
          anchors.fill: parent
 +        visible: !root.screensaverRequested
+         readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
          backgroundPath: root.backgroundPath
          videoPosterPath: root.videoPosterPath
-         backgroundVersion: root.backgroundVersion
-@@ -516,7 +529,7 @@ Item {
+@@ -545,7 +558,7 @@ Item {
          authenticatingPassword: root.authenticatingPassword
          failureMessage: root.failureMessage
          failedAttempts: root.failedAttempts
@@ -87,10 +87,10 @@ index a02708e..04b2106 100644
          loadBackground: root.locked
          passwordText: root.enteredPassword
          onPasswordTextEdited: function(password) { root.enteredPassword = password }
-@@ -525,6 +538,20 @@ Item {
+@@ -554,6 +567,20 @@ Item {
          onWakeRequested: root.runWake()
        }
-
+ 
 +      Loader {
 +        id: screensaverLoader
 +        anchors.fill: parent
@@ -107,8 +107,8 @@ index a02708e..04b2106 100644
 +      }
      }
    }
-
-@@ -785,7 +812,7 @@ Item {
+ 
+@@ -872,7 +899,7 @@ Item {
        // Only a password check in flight should hold the display up. The
        // fingerprint PAM stays armed for the whole lock, so gating on
        // `authenticating` here would keep the panel lit until unlock.
@@ -116,11 +116,25 @@ index a02708e..04b2106 100644
 +      if (root.lockRequested && !root.screensaverRequested && !root.authenticatingPassword) root.runBlank()
      }
    }
-
-@@ -883,6 +910,11 @@ Item {
+ 
+@@ -882,11 +909,11 @@ Item {
+   // pending, so the resume run-up is left alone.
+   IdleMonitor {
+     id: lockIdleMonitor
+-    enabled: root.lockRequested
++    enabled: root.lockRequested && !root.screensaverRequested
+     timeout: idleBlankTimer.idleMs / 1000
+     respectInhibitors: false
+     onIsIdleChanged: {
+-      if (isIdle && root.lockRequested && !root.authenticatingPassword && !idleBlankTimer.running) root.runBlank()
++      if (isIdle && root.lockRequested && !root.screensaverRequested && !root.authenticatingPassword && !idleBlankTimer.running) root.runBlank()
+     }
+   }
+ 
+@@ -984,6 +1011,11 @@ Item {
        return "ok"
      }
-
+ 
 +    function lockWithScreensaver(): string {
 +      if (root.currentlyLocked()) return "ok"
 +      return root.beginLock(true) ? "ok" : "failed"
@@ -129,7 +143,7 @@ index a02708e..04b2106 100644
      function isLocked(): string {
        return root.currentlyLocked() ? "true" : "false"
      }
-@@ -894,6 +926,7 @@ Item {
+@@ -1001,6 +1033,7 @@ Item {
          pending: root.pendingSessionLock,
          sessionLocked: sessionLock.locked,
          secure: sessionLock.secure,
@@ -196,10 +210,10 @@ index 0000000..8914a24
 +  }
 +}
 diff --git a/manifest.json b/manifest.json
-index 6643d2b..8e63baf 100644
+index 3080960..a9843ef 100644
 --- a/manifest.json
 +++ b/manifest.json
-@@ -16,6 +16,6 @@
+@@ -15,6 +15,6 @@
    ],
    "keepLoaded": true,
    "entryPoints": {

@@ -46,7 +46,7 @@ or the packaged weekday/24-hour default. The bar uses `background: "opaque"`.
 `hypr/workspaces.lua` keeps the first five workspaces on each display
 persistent using Omarchy's assigned blocks: DP-2 uses 1–5; DP-3 uses 11–15,
 shown as 1–5 on that bar. If ports or monitor-block assignments change,
-review this file against `~/.local/state/omarchy/monitor-workspaces`.
+review this file against `~/.local/state/omarchy/monitors/workspaces`.
 Deployment restores its loader via `scripts/ensure-omarchy-workspaces.py`.
 
 Use `o.rebind` for replacement keybindings, `o.bind` for additions, and
@@ -105,7 +105,7 @@ monitors. Keyboard or mouse activity brings up the normal unlock prompt.
 **Super+Ctrl+L** opens Omarchy's regular lock screen.
 
 The [animated lock patch](plugins/patches/animated-lock.patch) targets
-Omarchy 4.5.0-3. It adds the animation to a local clone of `omarchy.lock`
+Omarchy 4.6.0-1. It adds the animation to a local clone of `omarchy.lock`
 with Omarchy's existing Wayland lock and authentication.
 
 ### Set up on an unlocked session
