@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Update the fast-moving AI dev agent tools on demand, CLI and desktop:
-# mise-managed CLIs plus the AUR list in omarchy/aur.packages. Run in a
-# terminal (yay prompts for sudo).
+# Update AI dev agent tools on demand (CLI, desktop, and AUR list in
+# omarchy/aur.packages). Omarchy 4.6 ships claude-code, openai-codex, opencode,
+# and the desktop agent apps in its own pacman repo, so `omarchy update` keeps
+# them and AUR packages current safely with a snapshot. Run in a terminal.
 set -euo pipefail
 
 DOTFILES="${HOME}/dotfiles"
@@ -14,7 +15,11 @@ if [ ! -x "$LIST" ]; then
   exit 1
 fi
 
-mise up claude codex opencode
+for agent in claude codex opencode; do
+  if ! omarchy install ai cli --check "$agent" >/dev/null 2>&1; then
+    omarchy install ai cli "$agent"
+  fi
+done
 
 mapfile -t pkgs < <("$LIST")
 if ((${#pkgs[@]} == 0)); then
@@ -22,4 +27,5 @@ if ((${#pkgs[@]} == 0)); then
   exit 1
 fi
 
-exec yay -S --needed --noconfirm "${pkgs[@]}"
+omarchy pkg aur add "${pkgs[@]}"
+exec omarchy update

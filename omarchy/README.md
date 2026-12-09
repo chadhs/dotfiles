@@ -26,7 +26,7 @@ are specific to this machine and need review on another computer.
 | `bin/` | `~/.local/bin/` | `omarchy-moom`, `omarchy-quit-app`, `omarchy-agent-tools-update`, `omarchy-window-raise-front`, `focus-new-windows`, `trackpad-check`, `omarchy-scheduled-theme`, `omarchy-theme-toggle` |
 | `systemd/user/` | `~/.config/systemd/user/` | dotfiles-shipped user units (`focus-new-windows.service`, `omarchy-scheduled-theme.{service,timer}`), focus service enabled by `deploy.sh`; theme service is static and its timer is opt-in |
 | `vicinae/` | `~/.config/vicinae/settings.json`, copy-once `~/.local/share/vicinae/shortcuts/shortcuts.json` | launcher config + `{query}` web-search shortcuts (see below) |
-| `aur.packages` | — | AUR list `deploy.sh` installs (vicinae-bin + packaged agent desktop apps; T3 uses Omarchy’s AppImage installer); `omarchy-agent-tools-update` reads the same file. T3 Code OpenRouter setup: [utils/t3-code/README.md](../utils/t3-code/README.md) |
+| `aur.packages` | — | Extra packages `deploy.sh` installs (AUR `vicinae-bin` + optional agent packages from Omarchy's repo; T3 uses Omarchy’s AppImage installer); `omarchy-agent-tools-update` reads the same file. T3 Code OpenRouter setup: [utils/t3-code/README.md](../utils/t3-code/README.md) |
 | `applications/nixfred.blip.desktop` | `~/.local/share/applications/nixfred.blip.desktop` | Blip Messages launcher for Omarchy and Vicinae; requires the Blip plugin |
 | `applications/iCloud *.desktop`, `applications/icons/` | `~/.local/share/applications/`, `~/.local/share/icons/hicolor/256x256/apps/` | iCloud web app launchers and icons (see below) |
 | `plugins/patches/` | — | local patches for plugin-manager-managed plugins (see below) |

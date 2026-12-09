@@ -1,7 +1,8 @@
-# AUR packages deploy.sh installs on a new arch/omarchy machine.
-# One package per line: `name [arch...]`. Listing architectures limits the
-# package to those `uname -m` values; no architectures means every machine.
-# Blank lines and # comments (full-line or trailing) are ignored.
+# Extra packages deploy.sh installs on a new arch/omarchy machine (AUR plus
+# optional agent desktop/CLI packages from Omarchy's own repo; `omarchy pkg aur add`
+# resolves both). One package per line: `name [arch...]`. Listing architectures
+# limits the package to those `uname -m` values; no architectures means every
+# machine. Blank lines and # comments (full-line or trailing) are ignored.
 # omarchy-agent-tools-update and doctor.sh read the same list (via
 # scripts/list-aur-packages.sh), so all three skip the same packages.
 

@@ -89,14 +89,19 @@ EOF
     if [ ! -x "$HOME/.local/share/t3code/T3-Code.AppImage" ]; then
       omarchy install ai t3-code nightly --no-launch || return 1
     fi
-    if command -v mise >/dev/null 2>&1; then
-      echo "pinning mise CLIs: claude, codex, opencode..."
-      # A broken CLI install must not stop the linking that follows
-      # (verify_packages failing exits deploy before symlink_configs).
-      if ! mise use -g claude@latest codex@latest opencode@latest; then
-        echo "warning: mise could not pin claude, codex, opencode; continuing."
-        echo "  retry later: mise use -g claude@latest codex@latest opencode@latest"
-      fi
+    # Omarchy 4.6 ships coding-agent CLIs as packages in its own repo (instead of mise).
+    if command -v omarchy >/dev/null 2>&1; then
+      for agent in claude codex opencode; do
+        if ! omarchy install ai cli --check "$agent" >/dev/null 2>&1; then
+          echo "installing Omarchy AI CLI: $agent..."
+          # A broken CLI install must not stop the linking that follows
+          # (verify_packages failing exits deploy before symlink_configs).
+          if ! omarchy install ai cli "$agent"; then
+            echo "warning: could not install $agent CLI; continuing."
+            echo "  retry later: omarchy install ai cli $agent"
+          fi
+        fi
+      done
     fi
   fi
 }

@@ -375,13 +375,12 @@ EOF
     fail "Thunderbird shortcut dependencies need attention (see utils/thunderbird/README.md)"
   fi
 
-  # mise CLIs deploy.sh pins when mise is present (same trio as
-  # omarchy-agent-tools-update).
+  # Coding-agent CLIs installed via Omarchy 4.6's curated packages.
   for tool in claude codex opencode; do
     if command -v "$tool" >/dev/null 2>&1; then
       pass "tool: ${tool}"
     else
-      fail "tool missing: ${tool} (run deploy.sh — mise use -g ${tool}@latest)"
+      fail "tool missing: ${tool} (run deploy.sh — omarchy install ai cli ${tool})"
     fi
   done
 
