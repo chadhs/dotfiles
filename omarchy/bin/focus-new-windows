@@ -43,14 +43,21 @@ socat -U - "UNIX-CONNECT:$SOCKET" | while IFS= read -r event; do
   # Let Hyprland settle its initial focus pass before re-asserting ours.
   sleep 0.15
 
-  hyprctl -j clients 2>/dev/null | jq -r --arg addr "$addr" '
-    .[] | select(.address == $addr) | "\(.workspace.id) \(.pinned)"' |
+  clients=$(hyprctl -j clients 2>/dev/null)
+  jq -r --arg addr "$addr" '
+    .[] | select(.address == $addr) | "\(.workspace.id) \(.pinned)"' <<<"$clients" |
   while read -r ws pinned; do
     [[ -n $ws ]] || continue
     [[ $pinned == true ]] && { log "skip $addr (pinned)"; continue; }
 
     active=$(hyprctl -j activeworkspace 2>/dev/null | jq -r '.id')
     [[ $ws == "$active" ]] || { log "skip $addr (ws $ws != active $active)"; continue; }
+
+    # Never steal focus or float/raise a new window over an active fullscreen
+    # window on the same workspace (matches misc.on_focus_under_fullscreen = 0).
+    has_fs=$(jq -r --arg addr "$addr" --argjson ws "$ws" '
+      any(.[]; .workspace.id == $ws and .address != $addr and (.fullscreen // 0) > 0)' <<<"$clients")
+    [[ $has_fs == true ]] && { log "skip $addr (ws $ws has fullscreen window)"; continue; }
 
     hyprctl eval "hl.dsp.focus({ window = \"$addr\" })" >/dev/null 2>&1
     log "focused $addr -> active now: $(hyprctl activewindow -j | jq -r '.address')"

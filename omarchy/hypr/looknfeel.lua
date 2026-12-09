@@ -14,6 +14,15 @@ hl.config({
   },
 })
 
+-- Keep fullscreen games uninterrupted when another window opens or updates on
+-- the same workspace. Omarchy's default is 1 (takeover), which strips
+-- fullscreen from the active game and can leave XWayland games unmapped.
+hl.config({
+  misc = {
+    on_focus_under_fullscreen = 0,
+  },
+})
+
 -- Apps that must open on top of (and alongside) full-screen floating windows:
 -- Hyprland always renders tiled windows below the floating layer, so a tiled
 -- app launched while a floater covers the screen is invisible even when it
