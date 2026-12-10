@@ -34,6 +34,7 @@ are specific to this machine and need review on another computer.
 | `plugins/animated-lock/render-matrix.py` | — | renders the quarter-speed Matrix lock screen video |
 | `docs/moom-omarchy-plan.md` | — | design doc for `omarchy-moom` + the Moom chords in `bindings.lua` |
 | `docs/display-profiles.md` | — | DisplayCAL / SpyderX ICC workflow and how Hyprland loads them |
+| `docs/backlog.md` | — | future Omarchy system improvements to revisit later |
 
 ## Omarchy 4.5 baseline
 
