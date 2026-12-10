@@ -1,0 +1,272 @@
+#!/usr/bin/python3
+"""Pause espanso.service while Easy Anti-Cheat (easyanticheat_eos.service) runs.
+
+Subscribes passively to systemd over D-Bus (zero polling, no root required,
+no modifications to EAC's own systemd unit). Stops Espanso as soon as EAC
+starts and restarts it when EAC exits, only if Espanso was running before.
+"""
+
+import argparse
+import signal
+import subprocess
+import sys
+
+from gi.repository import Gio, GLib
+
+try:
+    from gi.repository import GLibUnix
+except ImportError:
+    GLibUnix = None
+
+SYSTEMD_BUS = "org.freedesktop.systemd1"
+SYSTEMD_PATH = "/org/freedesktop/systemd1"
+MANAGER_IFACE = "org.freedesktop.systemd1.Manager"
+UNIT_IFACE = "org.freedesktop.systemd1.Unit"
+JOB_IFACE = "org.freedesktop.systemd1.Job"
+PROPS_IFACE = "org.freedesktop.DBus.Properties"
+
+ACTIVE_STATES = {"activating", "active", "reloading"}
+INACTIVE_STATES = {"inactive", "failed"}
+START_JOB_TYPES = {"start", "restart", "try-restart", "reload-or-start"}
+
+
+def log(msg: str) -> None:
+    print(msg, flush=True)
+
+
+class EspansoEacGuard:
+    def __init__(self, bus_type: Gio.BusType, watch_unit: str, target_unit: str) -> None:
+        self.watch_unit = watch_unit
+        self.target_unit = target_unit
+        self.paused_by_guard = False
+        self.conn = Gio.bus_get_sync(bus_type, None)
+
+        # Tell systemd to broadcast unit/job D-Bus signals to this connection.
+        self.conn.call_sync(
+            SYSTEMD_BUS,
+            SYSTEMD_PATH,
+            MANAGER_IFACE,
+            "Subscribe",
+            None,
+            None,
+            Gio.DBusCallFlags.NONE,
+            -1,
+            None,
+        )
+
+        res = self.conn.call_sync(
+            SYSTEMD_BUS,
+            SYSTEMD_PATH,
+            MANAGER_IFACE,
+            "LoadUnit",
+            GLib.Variant("(s)", (self.watch_unit,)),
+            GLib.VariantType("(o)"),
+            Gio.DBusCallFlags.NONE,
+            -1,
+            None,
+        )
+        self.unit_path = res.unpack()[0]
+        log(f"watching {self.watch_unit} ({self.unit_path}) to guard {self.target_unit}")
+
+    def get_watch_state(self) -> str:
+        try:
+            res = self.conn.call_sync(
+                SYSTEMD_BUS,
+                self.unit_path,
+                PROPS_IFACE,
+                "Get",
+                GLib.Variant("(ss)", (UNIT_IFACE, "ActiveState")),
+                GLib.VariantType("(v)"),
+                Gio.DBusCallFlags.NONE,
+                -1,
+                None,
+            )
+            return str(res.unpack()[0])
+        except GLib.Error:
+            return "inactive"
+
+    def get_job_type(self, job_path: str) -> str | None:
+        try:
+            res = self.conn.call_sync(
+                SYSTEMD_BUS,
+                job_path,
+                PROPS_IFACE,
+                "Get",
+                GLib.Variant("(ss)", (JOB_IFACE, "JobType")),
+                GLib.VariantType("(v)"),
+                Gio.DBusCallFlags.NONE,
+                -1,
+                None,
+            )
+            return str(res.unpack()[0])
+        except GLib.Error:
+            return None
+
+    def target_is_active(self) -> bool:
+        proc = subprocess.run(
+            ["systemctl", "--user", "is-active", "--quiet", self.target_unit],
+            check=False,
+        )
+        return proc.returncode == 0
+
+    def pause_target(self, reason: str) -> None:
+        if self.paused_by_guard:
+            return
+        if not self.target_is_active():
+            log(f"{reason}: {self.target_unit} is already stopped")
+            return
+        proc = subprocess.run(
+            ["systemctl", "--user", "stop", self.target_unit],
+            check=False,
+        )
+        if proc.returncode == 0:
+            self.paused_by_guard = True
+            log(f"{reason}: stopped {self.target_unit}")
+        else:
+            log(f"{reason}: failed to stop {self.target_unit} (exit {proc.returncode})")
+
+    def resume_target(self, reason: str) -> None:
+        if not self.paused_by_guard:
+            return
+        # Re-check current state in case EAC restarted immediately.
+        current = self.get_watch_state()
+        if current not in INACTIVE_STATES:
+            return
+        proc = subprocess.run(
+            ["systemctl", "--user", "start", self.target_unit],
+            check=False,
+        )
+        if proc.returncode == 0:
+            self.paused_by_guard = False
+            log(f"{reason}: restarted {self.target_unit}")
+        else:
+            log(f"{reason}: failed to restart {self.target_unit} (exit {proc.returncode})")
+
+    def handle_state(self, state: str, source: str) -> None:
+        if state in ACTIVE_STATES:
+            self.pause_target(f"{self.watch_unit} {source}={state}")
+        elif state in INACTIVE_STATES:
+            self.resume_target(f"{self.watch_unit} {source}={state}")
+
+    def on_properties_changed(
+        self,
+        _conn: Gio.DBusConnection,
+        _sender: str,
+        _path: str,
+        _iface: str,
+        _signal: str,
+        params: GLib.Variant,
+    ) -> None:
+        iface_name, changed, _invalidated = params.unpack()
+        if iface_name != UNIT_IFACE:
+            return
+        state = changed.get("ActiveState")
+        if state is not None:
+            self.handle_state(str(state), "ActiveState")
+
+    def on_job_new(
+        self,
+        _conn: Gio.DBusConnection,
+        _sender: str,
+        _path: str,
+        _iface: str,
+        _signal: str,
+        params: GLib.Variant,
+    ) -> None:
+        _job_id, job_path, unit_name = params.unpack()
+        if unit_name != self.watch_unit:
+            return
+        job_type = self.get_job_type(job_path)
+        if job_type in START_JOB_TYPES:
+            self.pause_target(f"{self.watch_unit} JobNew={job_type}")
+
+    def on_job_removed(
+        self,
+        _conn: Gio.DBusConnection,
+        _sender: str,
+        _path: str,
+        _iface: str,
+        _signal: str,
+        params: GLib.Variant,
+    ) -> None:
+        _job_id, _job_path, unit_name, _result = params.unpack()
+        if unit_name != self.watch_unit:
+            return
+        self.handle_state(self.get_watch_state(), "JobRemoved")
+
+    def run(self) -> None:
+        self.conn.signal_subscribe(
+            SYSTEMD_BUS,
+            PROPS_IFACE,
+            "PropertiesChanged",
+            self.unit_path,
+            UNIT_IFACE,
+            Gio.DBusSignalFlags.NONE,
+            self.on_properties_changed,
+        )
+        self.conn.signal_subscribe(
+            SYSTEMD_BUS,
+            MANAGER_IFACE,
+            "JobNew",
+            SYSTEMD_PATH,
+            None,
+            Gio.DBusSignalFlags.NONE,
+            self.on_job_new,
+        )
+        self.conn.signal_subscribe(
+            SYSTEMD_BUS,
+            MANAGER_IFACE,
+            "JobRemoved",
+            SYSTEMD_PATH,
+            None,
+            Gio.DBusSignalFlags.NONE,
+            self.on_job_removed,
+        )
+
+        # Sync with initial state in case EAC is already running at startup.
+        initial = self.get_watch_state()
+        log(f"initial {self.watch_unit} state: {initial}")
+        self.handle_state(initial, "startup")
+
+        loop = GLib.MainLoop()
+
+        def handle_stop() -> bool:
+            loop.quit()
+            return False
+
+        if GLibUnix is not None:
+            GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, handle_stop)
+            GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, handle_stop)
+        else:
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, handle_stop)
+            GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, handle_stop)
+        loop.run()
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Pause Espanso while EAC runs")
+    parser.add_argument(
+        "--bus",
+        choices=("system", "session"),
+        default="system",
+        help="D-Bus bus hosting the watched systemd unit (default: system)",
+    )
+    parser.add_argument(
+        "--watch-unit",
+        default="easyanticheat_eos.service",
+        help="systemd unit to watch (default: easyanticheat_eos.service)",
+    )
+    parser.add_argument(
+        "--target-unit",
+        default="espanso.service",
+        help="user systemd unit to pause/resume (default: espanso.service)",
+    )
+    args = parser.parse_args()
+    bus_type = Gio.BusType.SYSTEM if args.bus == "system" else Gio.BusType.SESSION
+    guard = EspansoEacGuard(bus_type, args.watch_unit, args.target_unit)
+    guard.run()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

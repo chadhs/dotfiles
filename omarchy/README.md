@@ -23,10 +23,11 @@ are specific to this machine and need review on another computer.
 | `moom.conf` | `~/.config/omarchy/moom.conf` | `MOOM_MODE=planA` |
 | `ghostty/config` | `~/.config/ghostty/config` | linux terminal config (fork of omarchy's, with local font-size/padding tweaks; mac ghostty stays `utils/ghostty/config`) |
 | `env/90-shell.conf` | `~/.config/environment.d/90-dotfiles-shell.conf` | session `SHELL` mirror (ghostty launches `$SHELL`; guards against systemd user-manager staleness after chsh) |
-| `bin/` | `~/.local/bin/` | `omarchy-moom`, `omarchy-quit-app`, `omarchy-agent-tools-update`, `omarchy-window-raise-front`, `focus-new-windows`, `trackpad-check`, `omarchy-scheduled-theme`, `omarchy-theme-toggle` |
-| `systemd/user/` | `~/.config/systemd/user/` | dotfiles-shipped user units (`focus-new-windows.service`, `omarchy-scheduled-theme.{service,timer}`), focus service enabled by `deploy.sh`; theme service is static and its timer is opt-in |
+| `bin/` | `~/.local/bin/` | `omarchy-moom`, `omarchy-quit-app`, `omarchy-agent-tools-update`, `omarchy-window-raise-front`, `focus-new-windows`, `espanso-eac-guard`, `trackpad-check`, `omarchy-scheduled-theme`, `omarchy-theme-toggle` |
+| `systemd/user/` | `~/.config/systemd/user/` | dotfiles-shipped user units (`focus-new-windows.service`, `espanso.service`, `espanso-eac-guard.service`, `omarchy-scheduled-theme.{service,timer}`), enabled by `deploy.sh`; theme service is static and its timer is opt-in |
+| `espanso/default.yml` | `~/.config/espanso/config/default.yml` | Wayland/Hyprland keyboard layout override (`us`); matches come from `utils/espanso/{common,private}.yml` |
 | `vicinae/` | `~/.config/vicinae/settings.json`, copy-once `~/.local/share/vicinae/shortcuts/shortcuts.json` | launcher config + `{query}` web-search shortcuts (see below) |
-| `aur.packages` | — | Extra packages `deploy.sh` installs (AUR `vicinae-bin` + optional agent packages from Omarchy's repo; T3 uses Omarchy’s AppImage installer); `omarchy-agent-tools-update` reads the same file. T3 Code OpenRouter setup: [utils/t3-code/README.md](../utils/t3-code/README.md) |
+| `aur.packages` | — | Extra packages `deploy.sh` installs (AUR `vicinae-bin`, `espanso-wayland-bin`, plus optional agent packages from Omarchy's repo; T3 uses Omarchy's AppImage installer); `omarchy-agent-tools-update` reads the same file. T3 Code OpenRouter setup: [utils/t3-code/README.md](../utils/t3-code/README.md) |
 | `applications/nixfred.blip.desktop` | `~/.local/share/applications/nixfred.blip.desktop` | Blip Messages launcher for Omarchy and Vicinae; requires the Blip plugin |
 | `applications/iCloud *.desktop`, `applications/icons/` | `~/.local/share/applications/`, `~/.local/share/icons/hicolor/256x256/apps/` | iCloud web app launchers and icons (see below) |
 | `plugins/patches/` | — | local patches for plugin-manager-managed plugins (see below) |
@@ -541,3 +542,55 @@ The retired altswitch fork previously lived vendored here
 (`omarchy/plugins/io.github.pablo-merino.altswitch/`, with SUPER-chord support
 in `altswitch.lua`); switcharoo superseded it and the vendored copy was
 removed — recover it from git history if ever needed.
+
+## Espanso and EAC guard
+
+Text expansion on Omarchy uses `espanso-wayland-bin` from the AUR on `x86_64`,
+tracked in `omarchy/aur.packages`. All runtime dependencies already ship with
+Omarchy, and the package post-install hook grants `cap_dac_override+p` on
+`/usr/bin/espanso` so it can read evdev keys and inject text on Wayland without
+any custom kernel module.
+
+### Configuration and service layout
+
+- `omarchy/espanso/default.yml` links to `~/.config/espanso/config/default.yml`
+  and sets `keyboard_layout: { layout: us }` so Hyprland key detection runs
+  without layout warnings.
+- `utils/espanso/common.yml` links to `~/.config/espanso/match/common.yml`, and
+  `utils/espanso/private.yml` copies once to
+  `~/.config/espanso/match/private.yml` so personal triggers stay out of git.
+- `omarchy/systemd/user/espanso.service` runs `/usr/bin/espanso daemon`
+  directly instead of `espanso launcher`. The Debian binary's wxWidgets wizard
+  crashes against Arch's `libwx_gtk3u_core-3.2`, while the headless daemon and
+  Wayland text expansion work cleanly. Switch to `espanso-wayland` compiled
+  from source if you ever want Espanso's built-in search bar or forms GUI.
+
+### Automatic pause during Easy Anti-Cheat games
+
+Easy Anti-Cheat Linux v2 runs `easyanticheat_eos.service` via socket activation
+only while a protected game such as Fortnite is open, so Epic Games Launcher
+can stay running in the background for updates.
+
+`omarchy/bin/espanso-eac-guard`, run by
+`omarchy/systemd/user/espanso-eac-guard.service`, connects passively to the
+system D-Bus with zero polling and no edits to Easy Anti-Cheat itself:
+
+1. Subscribes to systemd manager signals and watches `easyanticheat_eos.service`.
+2. Stops `espanso.service` immediately on `JobNew=start` or when `ActiveState`
+   enters `activating` or `active`, remembering whether Espanso was running.
+3. Restarts `espanso.service` once `easyanticheat_eos.service` returns to
+   `inactive`.
+
+Check recent pause and resume events with:
+
+```sh
+journalctl --user -u espanso-eac-guard.service -n 20
+```
+
+### Machine-local Fortnite launcher for Vicinae
+
+Games live outside dotfiles because install paths vary per machine. On this
+desktop, `~/.local/bin/launch-fortnite` invokes `/usr/bin/EpicGamesLauncher`
+with Fortnite's Epic app URI, and `~/.local/share/applications/Fortnite.desktop`
+points to that script with `~/.local/share/icons/hicolor/256x256/apps/fortnite.png`
+so Vicinae indexes Fortnite directly.

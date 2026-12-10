@@ -1,0 +1,17 @@
+[Unit]
+Description=espanso
+# Runs `espanso daemon` directly rather than `espanso launcher`: the
+# espanso-wayland-bin Debian binary's wxWidgets wizard crashes against Arch's
+# libwx_gtk3u_core-3.2, while the headless daemon and Wayland expansion work.
+After=graphical-session.target
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+ConditionPathExists=/usr/bin/espanso
+
+[Service]
+ExecStart=/usr/bin/espanso daemon
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical-session.target

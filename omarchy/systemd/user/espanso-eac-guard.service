@@ -1,0 +1,17 @@
+[Unit]
+Description=Pause Espanso while Easy Anti-Cheat runs (espanso-eac-guard)
+# Watches easyanticheat_eos.service passively over the system D-Bus and stops
+# espanso.service while a protected game (such as Fortnite) is running, then
+# restarts Espanso once EAC deactivates.
+After=graphical-session.target
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/espanso-eac-guard
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

@@ -13,3 +13,5 @@ openai-codex-desktop
 # x86_64-only PKGBUILD
 cursor-bin            x86_64
 cursor-cli
+# x86_64-only Debian binary repack; avoids compiling Rust (438 MiB build dep)
+espanso-wayland-bin   x86_64
