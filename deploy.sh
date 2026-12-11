@@ -429,6 +429,8 @@ enable_user_units(){
     # Static services are activated by their timer/path, not enabled directly.
     grep -Eq '^[[:space:]]*\[Install\][[:space:]]*$' "$unit" || continue
     name="$(basename "$unit")"
+    # Skip profile-scoped units not linked on this machine (e.g. linux-desktop).
+    [ -e "${HOME}/.config/systemd/user/${name}" ] || continue
     if systemctl --user enable --now "$name" 2>/dev/null; then
       echo "user unit enabled: $name"
     else

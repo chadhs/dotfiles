@@ -24,7 +24,8 @@ are specific to this machine and need review on another computer.
 | `ghostty/config` | `~/.config/ghostty/config` | linux terminal config (fork of omarchy's, with local font-size/padding tweaks; mac ghostty stays `utils/ghostty/config`) |
 | `env/90-shell.conf` | `~/.config/environment.d/90-dotfiles-shell.conf` | session `SHELL` mirror (ghostty launches `$SHELL`; guards against systemd user-manager staleness after chsh) |
 | `bin/` | `~/.local/bin/` | `omarchy-moom`, `omarchy-quit-app`, `omarchy-agent-tools-update`, `omarchy-window-raise-front`, `focus-new-windows`, `espanso-eac-guard`, `trackpad-check`, `omarchy-scheduled-theme`, `omarchy-theme-toggle` |
-| `systemd/user/` | `~/.config/systemd/user/` | dotfiles-shipped user units (`focus-new-windows.service`, `espanso.service`, `espanso-eac-guard.service`, `omarchy-scheduled-theme.{service,timer}`), enabled by `deploy.sh`; theme service is static and its timer is opt-in |
+| `systemd/user/` | `~/.config/systemd/user/` | dotfiles-shipped user units (`focus-new-windows.service`, `espanso.service`, `espanso-eac-guard.service`, `openrgb-profile.service` on `linux-desktop`, `omarchy-scheduled-theme.{service,timer}`), enabled by `deploy.sh`; theme service is static and its timer is opt-in |
+| `openrgb/profiles/default.json` | `~/.config/OpenRGB/profiles/default.json` (copy-once, `linux-desktop`) | omtower static `#0000FF` lighting profile for ASUS Aura hub and `ENE DRAM` |
 | `espanso/default.yml` | `~/.config/espanso/config/default.yml` | Wayland/Hyprland keyboard layout override (`us`); matches come from `utils/espanso/{common,private}.yml` |
 | `vicinae/` | `~/.config/vicinae/settings.json`, copy-once `~/.local/share/vicinae/shortcuts/shortcuts.json` | launcher config + `{query}` web-search shortcuts (see below) |
 | `aur.packages` | — | Extra packages `deploy.sh` installs (AUR `vicinae-bin`, `espanso-wayland-bin`, plus optional agent packages from Omarchy's repo; T3 uses Omarchy's AppImage installer); `omarchy-agent-tools-update` reads the same file. T3 Code OpenRouter setup: [utils/t3-code/README.md](../utils/t3-code/README.md) |
@@ -595,3 +596,39 @@ desktop, `~/.local/bin/launch-fortnite` invokes `/usr/bin/EpicGamesLauncher`
 with Fortnite's Epic app URI, and `~/.local/share/applications/Fortnite.desktop`
 points to that script with `~/.local/share/icons/hicolor/256x256/apps/fortnite.png`
 so Vicinae indexes Fortnite directly.
+
+## RGB lighting with OpenRGB (desktop)
+
+On omtower (`linux-desktop`), `openrgb` from Arch `extra` replaces Windows 11
+and ASUS Aura for restoring case, GPU, and RAM lighting after a long power-off.
+
+### Setup and hardware layout
+
+- Package and permissions: install with `omarchy pkg add openrgb` and add the
+  user to the `i2c` group (`sudo usermod -aG i2c $USER`, then log out and back
+  in) so OpenRGB can reach RAM on `/dev/i2c-5` without root.
+- Controllers managed in `omarchy/openrgb/profiles/default.json` (copied once
+  to `~/.config/OpenRGB/profiles/default.json`): two `ENE DRAM` sticks on
+  `i2c-5` and `ASUS PRIME B760M-A AX6` (`0b05:19af`), with all three
+  Addressable RGB headers sized to 60 LEDs and set to `Static` `#0000FF`
+  (`R 0`, `G 0`, `B 255`, Hue `240°`, `100%` brightness).
+- GPU sync: the `ZOTAC GAMING GeForce RTX 5080 AMP Extreme INFINITY` connects
+  to the motherboard ARGB hub via Spectra Link. Its direct detector is disabled
+  in `~/.config/OpenRGB/OpenRGB.json` and omitted from `default.json` so
+  OpenRGB does not knock it out of external hub sync. If a power-off ever
+  resets Spectra Link itself, re-enable that detector in OpenRGB Settings to
+  drive `#0000FF` directly over NVIDIA I2C without Windows.
+- Login restore: `omarchy/systemd/user/openrgb-profile.service` runs
+  `openrgb --profile default` as a oneshot unit on `graphical-session.target`
+  when `/usr/bin/openrgb` and `~/.config/OpenRGB/profiles/default.json` exist.
+
+### Verify or undo
+
+```sh
+openrgb --profile default
+systemctl --user status openrgb-profile.service
+```
+
+To stop automatic restore, run
+`systemctl --user disable openrgb-profile.service`. To remove OpenRGB
+completely, run `omarchy pkg drop openrgb` and delete `~/.config/OpenRGB/`.

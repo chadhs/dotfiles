@@ -1,0 +1,12 @@
+[Unit]
+Description=Restore OpenRGB default lighting profile
+After=graphical-session.target
+ConditionPathExists=/usr/bin/openrgb
+ConditionPathExists=%h/.config/OpenRGB/profiles/default.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/openrgb --profile default
+
+[Install]
+WantedBy=graphical-session.target
