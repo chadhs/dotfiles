@@ -1,0 +1,54 @@
+#!/bin/bash
+# Pick a custom background from ~/Pictures/wallpapers regardless of theme.
+# Callable from a terminal, the Omarchy menu, or as a Vicinae script command
+# (SUPER+SPACE -> "Custom Background"). Pass `open` to open the folder in Folio.
+# @vicinae.schemaVersion 1
+# @vicinae.title Custom Background
+# @vicinae.mode silent
+# @vicinae.keywords ["background","wallpaper","custom","wallpapers"]
+# @vicinae.description "Pick a custom wallpaper from ~/Pictures/wallpapers regardless of theme."
+set -euo pipefail
+
+wallpaper_dir="${OMARCHY_CUSTOM_WALLPAPERS_DIR:-$HOME/Pictures/wallpapers}"
+mkdir -p "$wallpaper_dir"
+
+case "${1:-}" in
+  open)
+    exec folio "$wallpaper_dir"
+    ;;
+  -h|--help)
+    cat <<'EOF'
+Usage: omarchy-custom-bg [open]
+
+Open Omarchy's image picker for ~/Pictures/wallpapers and apply the selected
+image or video as the current background.
+
+  open    Open ~/Pictures/wallpapers in Folio.
+EOF
+    exit 0
+    ;;
+  "")
+    ;;
+  *)
+    printf 'omarchy-custom-bg: unknown argument: %s\n' "$1" >&2
+    exit 1
+    ;;
+esac
+
+current_background=$(readlink -f "$HOME/.local/state/omarchy/current/background" 2>/dev/null || true)
+
+set +e
+selection=$(omarchy-menu-images --lazy-thumbnails --selected "$current_background" "$wallpaper_dir")
+status=$?
+set -e
+
+if (( status == 3 )); then
+  omarchy-notification-send "No wallpapers in ${wallpaper_dir/#$HOME/~}" -t 3000
+  exit 0
+elif (( status != 0 )); then
+  exit "$status"
+fi
+
+if [[ -n $selection ]]; then
+  omarchy theme bg set "$selection"
+fi

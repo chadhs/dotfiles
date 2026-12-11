@@ -1,0 +1,15 @@
+{
+  // Extend the Quickshell Omarchy menu with custom wallpaper actions.
+  // Managed by dotfiles; symlinked to ~/.config/omarchy/extensions/omarchy-menu.jsonc.
+  "appearance.custom-background": {
+    "icon": "",
+    "label": "Custom Background",
+    "aliases": ["custom background", "custom wallpaper", "wallpapers"],
+    "action": "omarchy-custom-bg"
+  },
+  "install.style.custom-background": {
+    "icon": "",
+    "label": "Custom Background",
+    "action": "omarchy-custom-bg open"
+  }
+}

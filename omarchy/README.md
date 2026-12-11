@@ -21,9 +21,10 @@ are specific to this machine and need review on another computer.
 | `hypr/laptop/*.lua` | `~/.config/hypr/{bindings,input,monitors,workspaces}.lua` | laptop profile (MacBook) versions of the four files above; see "Machine profiles" |
 | `shell.json` | `~/.config/omarchy/shell.json` (copy-once) | starting template: opaque bar, widget layout, switchboard/switcharoo plugin entries; each machine's live copy wins (see below) |
 | `moom.conf` | `~/.config/omarchy/moom.conf` | `MOOM_MODE=planA` |
+| `extensions/omarchy-menu.jsonc` | `~/.config/omarchy/extensions/omarchy-menu.jsonc` | Omarchy menu extensions (`Appearance -> Custom Background`, `Install -> Style -> Custom Background`) |
 | `ghostty/config` | `~/.config/ghostty/config` | linux terminal config (fork of omarchy's, with local font-size/padding tweaks; mac ghostty stays `utils/ghostty/config`) |
 | `env/90-shell.conf` | `~/.config/environment.d/90-dotfiles-shell.conf` | session `SHELL` mirror (ghostty launches `$SHELL`; guards against systemd user-manager staleness after chsh) |
-| `bin/` | `~/.local/bin/` | `omarchy-moom`, `omarchy-quit-app`, `omarchy-agent-tools-update`, `omarchy-window-raise-front`, `focus-new-windows`, `espanso-eac-guard`, `trackpad-check`, `omarchy-scheduled-theme`, `omarchy-theme-toggle` |
+| `bin/` | `~/.local/bin/` | `omarchy-moom`, `omarchy-quit-app`, `omarchy-agent-tools-update`, `omarchy-window-raise-front`, `focus-new-windows`, `espanso-eac-guard`, `trackpad-check`, `omarchy-scheduled-theme`, `omarchy-theme-toggle`, `omarchy-custom-bg` |
 | `systemd/user/` | `~/.config/systemd/user/` | dotfiles-shipped user units (`focus-new-windows.service`, `espanso.service`, `espanso-eac-guard.service`, `openrgb-profile.service` on `linux-desktop`, `omarchy-scheduled-theme.{service,timer}`), enabled by `deploy.sh`; theme service is static and its timer is opt-in |
 | `openrgb/profiles/default.json` | `~/.config/OpenRGB/profiles/default.json` (copy-once, `linux-desktop`) | omtower static `#0000FF` lighting profile for ASUS Aura hub and `ENE DRAM` |
 | `coolercontrol/` | `/etc/coolercontrol/` and `/etc/modules-load.d/nct6775.conf` (manual root restore, `linux-desktop`) | omtower CoolerControl profiles, Modes, UI labels, and `nct6775` module config (no secrets) |
@@ -251,6 +252,24 @@ silent mode needs layer-shell, which the launcher already uses.
 ```sh
 # Validate the Vicinae directives after editing.
 vicinae script check omarchy/bin/omarchy-theme-toggle
+```
+
+## Custom backgrounds
+
+Store theme-independent wallpapers in `~/Pictures/wallpapers` (override with
+`OMARCHY_CUSTOM_WALLPAPERS_DIR`). Run `omarchy-custom-bg` from a terminal,
+SUPER+SPACE → "Custom Background" in Vicinae, or SUPER+ALT+SPACE → Appearance →
+Custom Background to pick any image or video using Omarchy's native image
+picker and apply it with `omarchy theme bg set`. Run `omarchy-custom-bg open`
+or Install → Style → Custom Background to open the folder in Folio. Theme
+changes continue to apply the new theme's background as usual.
+
+Like `omarchy-theme-toggle`, `omarchy/bin/omarchy-custom-bg` is linked to both
+`~/.local/bin/` and `~/.local/share/vicinae/scripts/` by `links.conf`.
+
+```sh
+# Validate the Vicinae directives after editing.
+vicinae script check omarchy/bin/omarchy-custom-bg
 ```
 
 ## Thunderbird
