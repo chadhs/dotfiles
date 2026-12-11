@@ -26,6 +26,7 @@ are specific to this machine and need review on another computer.
 | `bin/` | `~/.local/bin/` | `omarchy-moom`, `omarchy-quit-app`, `omarchy-agent-tools-update`, `omarchy-window-raise-front`, `focus-new-windows`, `espanso-eac-guard`, `trackpad-check`, `omarchy-scheduled-theme`, `omarchy-theme-toggle` |
 | `systemd/user/` | `~/.config/systemd/user/` | dotfiles-shipped user units (`focus-new-windows.service`, `espanso.service`, `espanso-eac-guard.service`, `openrgb-profile.service` on `linux-desktop`, `omarchy-scheduled-theme.{service,timer}`), enabled by `deploy.sh`; theme service is static and its timer is opt-in |
 | `openrgb/profiles/default.json` | `~/.config/OpenRGB/profiles/default.json` (copy-once, `linux-desktop`) | omtower static `#0000FF` lighting profile for ASUS Aura hub and `ENE DRAM` |
+| `coolercontrol/` | `/etc/coolercontrol/` and `/etc/modules-load.d/nct6775.conf` (manual root restore, `linux-desktop`) | omtower CoolerControl profiles, Modes, UI labels, and `nct6775` module config (no secrets) |
 | `espanso/default.yml` | `~/.config/espanso/config/default.yml` | Wayland/Hyprland keyboard layout override (`us`); matches come from `utils/espanso/{common,private}.yml` |
 | `vicinae/` | `~/.config/vicinae/settings.json`, copy-once `~/.local/share/vicinae/shortcuts/shortcuts.json` | launcher config + `{query}` web-search shortcuts (see below) |
 | `aur.packages` | — | Extra packages `deploy.sh` installs (AUR `vicinae-bin`, `espanso-wayland-bin`, plus optional agent packages from Omarchy's repo; T3 uses Omarchy's AppImage installer); `omarchy-agent-tools-update` reads the same file. T3 Code OpenRouter setup: [utils/t3-code/README.md](../utils/t3-code/README.md) |
@@ -632,3 +633,55 @@ systemctl --user status openrgb-profile.service
 To stop automatic restore, run
 `systemctl --user disable openrgb-profile.service`. To remove OpenRGB
 completely, run `omarchy pkg drop openrgb` and delete `~/.config/OpenRGB/`.
+
+## Fan control with CoolerControl (desktop)
+
+On omtower (`linux-desktop`), `coolercontrol` and `coolercontrold` from Arch
+`extra` replace Windows Fan Control for on-demand fan exercise and noise
+isolation, while leaving BIOS and GPU firmware curves in charge by default.
+
+### Setup and hardware layout
+
+- Kernel driver: the `ASUS PRIME B760M-A AX6` exposes its Nuvoton `nct6798`
+  Super I/O chip through `nct6775`, persisted in
+  `/etc/modules-load.d/nct6775.conf` (`omarchy/coolercontrol/nct6775.conf`).
+- Active controls: `nct6798` `fan2` (`CPU`, BIOS idle ~22% / ~700 RPM),
+  `nct6798` `fan5` (`Chasis`, BIOS idle ~22% / ~1030 RPM), and both
+  `NVIDIA GeForce RTX 5080` fan channels (`GPU 1` and `GPU 2`, 0% zero-RPM
+  idle, controlled through NVML as root on Wayland without X11 Coolbits).
+  Unused motherboard headers `fan1`, `fan3`, `fan4`, and `fan6` are disabled
+  in `config.toml`.
+- Profiles and Modes (`omarchy/coolercontrol/config.toml`, `modes.json`,
+  `config-ui.json`): fixed-speed profiles `Fixed 50%` and `Fixed 75%`, plus
+  six Modes: `Default` (BIOS auto on `nct6798`, zero-RPM on RTX 5080),
+  `Exercise All 50%`, `Exercise All 75%`, `Isolate Chassis`, `Isolate CPU`,
+  and `Isolate GPU`. Auth files (`.passwd`, `.tokens`, `coolercontrol.key`)
+  stay local in `/etc/coolercontrol/` and are not committed.
+
+### Restore on a fresh desktop install
+
+```sh
+omarchy pkg add coolercontrol
+sudo install -Dm644 ~/dotfiles/omarchy/coolercontrol/nct6775.conf /etc/modules-load.d/nct6775.conf
+sudo modprobe nct6775
+sudo install -Dm644 ~/dotfiles/omarchy/coolercontrol/config.toml /etc/coolercontrol/config.toml
+sudo install -Dm644 ~/dotfiles/omarchy/coolercontrol/modes.json /etc/coolercontrol/modes.json
+sudo install -Dm644 ~/dotfiles/omarchy/coolercontrol/config-ui.json /etc/coolercontrol/config-ui.json
+sudo systemctl enable --now coolercontrold.service
+```
+
+### Verify or undo
+
+Open CoolerControl from the app launcher or `http://localhost:11987`. Always
+leave `Default` mode active before closing the app because `coolercontrold`
+runs in the background and reapplies the last active Mode on boot. To reset a
+forgotten UI password, run `sudo coolercontrold --reset-password`.
+
+To revert completely to BIOS and GPU defaults:
+
+```sh
+sudo systemctl disable --now coolercontrold.service
+omarchy pkg drop coolercontrol
+sudo rm -rf /etc/coolercontrol /etc/modules-load.d/nct6775.conf
+sudo modprobe -r nct6775
+```
