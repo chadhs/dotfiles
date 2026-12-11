@@ -35,6 +35,7 @@ class Moom {
 
     static Start(notepadOnly) {
         SetWinDelay -1
+        try ProcessSetPriority "High"
         A_MenuMaskKey := "vkE8"
         A_IconTip := notepadOnly ? "Moom keys for Windows (Notepad trial)" : "Moom keys for Windows"
 
@@ -72,6 +73,7 @@ class Moom {
         this.RWinDown := false
         Shortcuts.ResetState()
         InstallKeybdHook true, true
+        Shortcuts.ReinstallWinHook()
     }
 
     static WatchPowerToys() {

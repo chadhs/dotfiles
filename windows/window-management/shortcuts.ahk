@@ -6,6 +6,10 @@ if A_LineFile = A_ScriptFullPath
 class Shortcuts {
     static WinHeldCtrl := false
     static AltTabActive := false
+    static WinHook := 0
+    static WinHookCb := 0
+    static WinHookHost := false
+    static ExitRegistered := false
 
     static ProtectedClasses := "^(Progman|WorkerW|Shell_TrayWnd|Shell_SecondaryTrayWnd|NotifyIconOverflowWindow|TopLevelWindowForOverflowXamlIsland|Shell_InputSwitchTopLevelWindow)$"
     static ProtectedExes := Map(
@@ -57,13 +61,107 @@ class Shortcuts {
     )
 
     static RegisterWinRemap(host) {
-        ; Map both Left and Right Win to LCtrl inside AutoHotkey so Win+L never locks
-        ; Windows, Win+Click acts as Ctrl+Click, and physical Ctrl stays separate.
-        HotIf
-        Hotkey "*LWin", this.OnWinDown.Bind(this, host, "LWin"), "P1"
-        Hotkey "*LWin up", this.OnWinUp.Bind(this, host, "LWin"), "P1"
-        Hotkey "*RWin", this.OnWinDown.Bind(this, host, "RWin"), "P1"
-        Hotkey "*RWin up", this.OnWinUp.Bind(this, host, "RWin"), "P1"
+        ; Intercept physical Left and Right Win synchronously in WH_KEYBOARD_LL and
+        ; inject LCtrl via SendInput before returning. That serializes LCtrl down
+        ; ahead of the next key when QMK mod-tap flushes LWin + C/V/X/Z back-to-back.
+        this.WinHookHost := host
+        if !this.ExitRegistered {
+            OnExit (*) => this.UninstallWinHook()
+            this.ExitRegistered := true
+        }
+        this.ReinstallWinHook()
+    }
+
+    static ReinstallWinHook() {
+        if !this.WinHookHost
+            return
+        this.UninstallWinHook()
+        this.WinHookCb := CallbackCreate(this.WinHookProc.Bind(this), "", 3)
+        this.WinHook := DllCall("user32\SetWindowsHookExW", "int", 13, "ptr", this.WinHookCb,
+            "ptr", DllCall("kernel32\GetModuleHandleW", "ptr", 0, "ptr"), "uint", 0, "ptr")
+        if !this.WinHook {
+            CallbackFree this.WinHookCb
+            this.WinHookCb := 0
+            throw OSError()
+        }
+    }
+
+    static UninstallWinHook() {
+        if this.WinHook {
+            DllCall("user32\UnhookWindowsHookEx", "ptr", this.WinHook, "int")
+            this.WinHook := 0
+        }
+        if this.WinHookCb {
+            CallbackFree this.WinHookCb
+            this.WinHookCb := 0
+        }
+    }
+
+    static WinHookProc(nCode, wParam, lParam) {
+        if nCode >= 0 && this.WinHookHost {
+            vk := NumGet(lParam, 0, "uint")
+            if vk = 0x5B || vk = 0x5C {
+                flags := NumGet(lParam, 8, "uint")
+                if !(flags & 0x10) {  ; Ignore injected events such as Send "#v" / "#{Space}".
+                    if this.HandleWinKeyEvent(this.WinHookHost, vk, wParam)
+                        return 1
+                }
+            }
+        }
+        return DllCall("user32\CallNextHookEx", "ptr", 0, "int", nCode, "ptr", wParam, "ptr", lParam, "ptr")
+    }
+
+    static HandleWinKeyEvent(host, vk, wParam, sendFn := "") {
+        sendKey := sendFn ? sendFn : this.SendVk.Bind(this)
+        side := vk = 0x5B ? "LWin" : "RWin"
+        if wParam = 0x0100 || wParam = 0x0104 {  ; WM_KEYDOWN / WM_SYSKEYDOWN
+            if side = "LWin" {
+                if host.LWinDown
+                    return true
+                host.LWinDown := true
+            } else {
+                if host.RWinDown
+                    return true
+                host.RWinDown := true
+            }
+            lctrlLogical := (DllCall("user32\GetAsyncKeyState", "int", 0xA2, "short") & 0x8000) != 0
+            if !this.AltTabActive && !lctrlLogical {
+                sendKey(0xA2, false)
+                this.WinHeldCtrl := true
+            }
+            return true
+        }
+        if wParam = 0x0101 || wParam = 0x0105 {  ; WM_KEYUP / WM_SYSKEYUP
+            if side = "LWin"
+                host.LWinDown := false
+            else
+                host.RWinDown := false
+            if host.LWinDown || host.RWinDown
+                return true
+            if this.AltTabActive {
+                this.AltTabActive := false
+                this.WinHeldCtrl := false
+                sendKey(0xA4, true)
+                return true
+            }
+            if this.WinHeldCtrl {
+                this.WinHeldCtrl := false
+                if !GetKeyState("LCtrl", "P")
+                    sendKey(0xA2, true)
+            }
+            return true
+        }
+        return false
+    }
+
+    static SendVk(vk, keyUp := false) {
+        scan := DllCall("user32\MapVirtualKeyW", "uint", vk, "uint", 0, "uint")
+        buf := Buffer(A_PtrSize = 8 ? 40 : 28, 0)
+        NumPut "uint", 1, buf, 0
+        NumPut "ushort", vk, buf, A_PtrSize
+        NumPut "ushort", scan, buf, A_PtrSize + 2
+        NumPut "uint", keyUp ? 2 : 0, buf, A_PtrSize + 4
+        return DllCall("user32\SendInput", "uint", 1, "ptr", buf, "int", buf.Size, "uint")
     }
 
     static Register(host) {
@@ -116,45 +214,9 @@ class Shortcuts {
         this.AltTabActive := false
     }
 
-    static OnWinDown(host, side, *) {
-        if side = "LWin" {
-            if host.LWinDown
-                return
-            host.LWinDown := true
-        } else {
-            if host.RWinDown
-                return
-            host.RWinDown := true
-        }
-        if !this.AltTabActive && !GetKeyState("LCtrl") {
-            Send "{Blind}{LCtrl down}"
-            this.WinHeldCtrl := true
-        }
-    }
-
-    static OnWinUp(host, side, *) {
-        if side = "LWin"
-            host.LWinDown := false
-        else
-            host.RWinDown := false
-        if host.LWinDown || host.RWinDown
-            return
-        if this.AltTabActive {
-            this.AltTabActive := false
-            this.WinHeldCtrl := false
-            Send "{Blind}{LAlt up}"
-            return
-        }
-        if this.WinHeldCtrl {
-            this.WinHeldCtrl := false
-            if !GetKeyState("LCtrl", "P")
-                Send "{Blind}{LCtrl up}"
-        }
-    }
-
     static RestoreWinCtrlIfHeld(host) {
         if (host.LWinDown || host.RWinDown) && !this.AltTabActive && this.WinHeldCtrl && !GetKeyState("LCtrl")
-            Send "{Blind}{LCtrl down}"
+            this.SendVk(0xA2, false)
     }
 
     static MatchWinOnly(host, *) {

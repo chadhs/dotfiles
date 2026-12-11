@@ -3,12 +3,14 @@
 
 try {
     TestModifiers()
+    TestWinHookRemap()
     TestWindowClassification()
     TestEditingExclusions()
     TestCloseAndQuitWindows()
     Shortcuts.RegisterWinRemap(Moom)
     Shortcuts.Register(Moom)
     Shortcuts.ResetState()
+    Shortcuts.UninstallWinHook()
     FileAppend "Shortcuts modifier matching, classification, editing exclusions, close/quit, and hotkey registration passed.`n", "*"
     ExitApp 0
 } catch Error as err {
@@ -50,6 +52,33 @@ TestModifiers() {
     Assert !Moom.Bindings()[5].Has("c"), "Win+Alt+C should stay free in Moom for Clipboard History"
     for mask in [1, 4, 9, 12]
         Assert !Moom.Bindings().Has(mask), "Shortcut mask " mask " should not collide with Moom bindings"
+}
+
+TestWinHookRemap() {
+    sent := []
+    record(vk, up) => sent.Push(vk ":" (up ? "up" : "down"))
+
+    Moom.LWinDown := false
+    Moom.RWinDown := false
+    Shortcuts.ResetState()
+
+    Assert Shortcuts.HandleWinKeyEvent(Moom, 0x5B, 0x0100, record), "LWin down should be handled synchronously"
+    Assert Moom.LWinDown && Shortcuts.WinHeldCtrl, "LWin down should mark LWinDown and WinHeldCtrl"
+    Assert sent.Length = 1 && sent[1] = "162:down", "LWin down should inject LCtrl down synchronously"
+
+    Assert Shortcuts.HandleWinKeyEvent(Moom, 0x5B, 0x0100, record), "LWin auto-repeat should be suppressed"
+    Assert sent.Length = 1, "LWin auto-repeat should not re-send LCtrl down"
+
+    Assert Shortcuts.HandleWinKeyEvent(Moom, 0x5B, 0x0101, record), "LWin up should be handled synchronously"
+    Assert !Moom.LWinDown && !Shortcuts.WinHeldCtrl, "LWin up should clear LWinDown and WinHeldCtrl"
+    Assert sent.Length = 2 && sent[2] = "162:up", "LWin up should inject LCtrl up synchronously"
+
+    sent := []
+    Shortcuts.HandleWinKeyEvent(Moom, 0x5B, 0x0100, record)
+    Shortcuts.AltTabActive := true
+    Shortcuts.WinHeldCtrl := false
+    Shortcuts.HandleWinKeyEvent(Moom, 0x5B, 0x0101, record)
+    Assert !Shortcuts.AltTabActive && sent.Length = 2 && sent[2] = "164:up", "LWin up during Alt-Tab should release LAlt"
 }
 
 TestWindowClassification() {
