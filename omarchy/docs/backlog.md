@@ -24,13 +24,15 @@ Future system improvements to try later. Keep each entry to the symptom, the set
 
 **Why:** After a long power-off, the case fans, RTX 5080, and RAM reset to default lighting, which forces a boot into Windows so ASUS Aura can restore the blue color and brightness. Goal is to keep a saved profile in OpenRGB and restore it automatically on boot without Windows.
 
-**Hardware note on omtower:** `openrgb` is already installed and `chadhs` is already in the `i2c` group. OpenRGB detects all four devices: two `ENE DRAM` sticks on `i2c-5`, `ZOTAC GAMING GeForce RTX 5080 AMP Extreme INFINITY`, and `ASUS PRIME B760M-A AX6` via the USB Aura LED controller `0b05:19af`. OpenRGB cannot read the live color back from the Aura controller, so colors must be entered once.
+**Hardware note on omtower:** `openrgb` is already installed and `chadhs` is already in the `i2c` group. OpenRGB detects all four devices: two `ENE DRAM` sticks on `i2c-5`, `ZOTAC GAMING GeForce RTX 5080 AMP Extreme INFINITY`, and `ASUS PRIME B760M-A AX6` via the USB Aura LED controller `0b05:19af`. In Windows Aura, `DRAM` and `ADD STRIP` are synced together, confirming the fan and GPU hub runs off a motherboard Addressable RGB header. OpenRGB cannot read the live color back from the Aura controller, so colors must be entered once.
+
+**Target settings from Windows Aura:** Mode `Static`, Single Color, Hex `#0000FF`, `R 0`, `G 0`, `B 255`, Hue `240°`, Saturation `100%`, Brightness `100%`.
 
 **Setup:**
 
-1. Optional: boot into Windows once and take a phone photo of the Aura mode, hex or RGB values, and brightness percentage if you want an exact match.
-2. Launch `openrgb` and enter the LED counts for any connected motherboard ARGB headers in the Zone Initialization dialog.
-3. Set your blue color and brightness across the Aura controller, GPU, and both RAM sticks, then click "Save Profile" as `default`.
+1. Launch `openrgb` and enter the LED counts for your connected motherboard Addressable RGB header in the Zone Initialization dialog.
+2. Set Mode to `Static` and color to `#0000FF` with `R 0`, `G 0`, `B 255` and `100%` brightness across the Aura controller, both `ENE DRAM` sticks, and the RTX 5080 if not already driven by the hub.
+3. Click "Save Profile" as `default`.
 4. Verify restore from a terminal: `openrgb --profile default`
 5. Run `openrgb --profile default` on login via Hyprland autostart or a systemd user service so colors restore automatically after power-off.
 
