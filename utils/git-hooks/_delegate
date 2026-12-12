@@ -1,15 +1,13 @@
 #!/bin/sh
-# Delegate to the repo-local hook so global core.hooksPath does not skip it.
+# Only run hooks installed in Git's shared metadata directory. A checkout
+# (including the one during clone) must not opt itself in via tracked files.
+# commit-msg sources this file so $0 still names the original hook.
 
-hook_name=$(basename "$0")
-git_dir=$(git rev-parse --git-dir 2>/dev/null) || git_dir=.git
+git_dir=$(git rev-parse --git-common-dir 2>/dev/null) || exit 0
+hook="$git_dir/hooks/${0##*/}"
 
-if [ -x "$git_dir/hooks/$hook_name" ]; then
-  exec "$git_dir/hooks/$hook_name" "$@"
-fi
-
-if [ -x ".husky/$hook_name" ]; then
-  exec ".husky/$hook_name" "$@"
+if [ -f "$hook" ] && [ -x "$hook" ] && [ ! "$hook" -ef "$0" ]; then
+  exec "$hook" "$@"
 fi
 
 exit 0

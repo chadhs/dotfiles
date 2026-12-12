@@ -131,10 +131,10 @@ else
   fail "link manifest missing: ${manifest} (deploy.sh and doctor.sh share it)"
 fi
 
-if [ -d "$HOME/.oh-my-zsh" ]; then
+if [ -f "$HOME/.oh-my-zsh/oh-my-zsh.sh" ] && [ -r "$HOME/.oh-my-zsh/oh-my-zsh.sh" ]; then
   pass "oh-my-zsh installed"
 else
-  fail "oh-my-zsh missing (zshrc sources it unconditionally; run deploy.sh)"
+  fail "oh-my-zsh missing or incomplete (check ~/.oh-my-zsh before running deploy.sh)"
 fi
 
 ## git hooks
@@ -247,12 +247,6 @@ if [ "$system_type" = "Darwin" ]; then
   ## iCloud Drive link (only meaningful when iCloud is signed in)
   if [ -d "$HOME/Library/Mobile Documents/com~apple~CloudDocs" ]; then
     check_link "$HOME/iCloudDrive" "$HOME/iCloudDrive" "$HOME/Library/Mobile Documents/com~apple~CloudDocs"
-  fi
-
-  ## virtualenvwrapper hooks (bootstrap symlinks these when ~/.virtualenvs exists)
-  if [ -d "$HOME/.virtualenvs" ]; then
-    check_link "virtualenvs postactivate"   "$HOME/.virtualenvs/postactivate"   "$DOTFILES/utils/virtualenvwrapper-zsh-hooks/postactivate"
-    check_link "virtualenvs postdeactivate" "$HOME/.virtualenvs/postdeactivate" "$DOTFILES/utils/virtualenvwrapper-zsh-hooks/postdeactivate"
   fi
 
   ## toolchain

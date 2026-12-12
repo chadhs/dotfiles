@@ -362,12 +362,15 @@ o.bind("SUPER + SHIFT + BRACKETRIGHT", "Next tab", send_shortcut_once("CTRL", "T
 -- Toggle window floating/tiling (relocated from SUPER+T).
 o.bind("SUPER + ALT + T", "Toggle window floating/tiling", hl.dsp.window.float({ action = "toggle" }))
 
--- Mac-style Cmd+W: close tab in multi-tab apps, close the window everywhere
--- else. Tag membership is defined in omarchy/hypr/looknfeel.lua (chromium via
--- omarchy's upstream tag + an explicit local tail). In terminals always close
--- the window so injected CTRL+W can't delete a word.
+-- Mac-style Cmd+W uses Ghostty's native close-tab chord and Ctrl+W in
+-- other tabbed apps. In other terminals it closes the active window.
 o.rebind("SUPER + W", "Close tab / window", function()
-  if active_window_is_terminal() or window_has_tag("multi-tab") then
+  local window = hl.get_active_window()
+  if active_window_is_terminal()
+      and window
+      and (window.class == "com.mitchellh.ghostty" or window.initial_title == "Ghostty") then
+    send_shortcut_once("CTRL + SHIFT", "W")()
+  elseif window_has_tag("multi-tab") then
     send_shortcut_once("CTRL", "W")()
   else
     hl.dispatch(hl.dsp.window.close())

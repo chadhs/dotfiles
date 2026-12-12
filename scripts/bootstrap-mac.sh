@@ -33,7 +33,9 @@ ensure_brew() {
     return 0
   fi
   echo "installing Homebrew..."
-  /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+  installer=$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)
+  [ -n "$installer" ] || { echo "empty Homebrew installer" >&2; exit 1; }
+  /bin/bash -c "$installer"
   # Apple Silicon default prefix; fall back to Intel
   if [ -x /opt/homebrew/bin/brew ]; then
     eval "$(/opt/homebrew/bin/brew shellenv)"
@@ -72,12 +74,6 @@ fi
 DOTFILES_ROOT="${HOME}/dotfiles"
 [ -d "${DOTFILES_ROOT}" ] || DOTFILES_ROOT="${REPO_ROOT}"
 sh "${DOTFILES_ROOT}/deploy.sh"
-
-if [ -d "${HOME}/.virtualenvs" ]; then
-  rm -f "${HOME}/.virtualenvs/postactivate" "${HOME}/.virtualenvs/postdeactivate"
-  ln -s "${DOTFILES_ROOT}/utils/virtualenvwrapper-zsh-hooks/postactivate" "${HOME}/.virtualenvs/postactivate"
-  ln -s "${DOTFILES_ROOT}/utils/virtualenvwrapper-zsh-hooks/postdeactivate" "${HOME}/.virtualenvs/postdeactivate"
-fi
 
 # use Homebrew zsh when available
 BREW_ZSH="$(brew --prefix)/bin/zsh"

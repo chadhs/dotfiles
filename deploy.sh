@@ -1,5 +1,18 @@
 #!/bin/sh
 # dotfiles deploy
+set -e
+
+fail(){ printf 'deploy: %s\n' "$*" >&2; exit 1; }
+warnings=0
+warn(){ printf 'warning: %s\n' "$*" >&2; warnings=$((warnings+1)); }
+
+case "${HOME:-}" in /*) ;; *) fail "HOME must be an absolute path" ;; esac
+case "${1:-}" in
+  '') dry_run=0 ;;
+  --dry-run) dry_run=1 ;;
+  *) fail "usage: sh deploy.sh [--dry-run]" ;;
+esac
+[ "$#" -le 1 ] || fail "usage: sh deploy.sh [--dry-run]"
 
 ## resolve paths (safe to run from anywhere)
 SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname "${0}")" && pwd)"
@@ -20,7 +33,9 @@ machine_profile="$(dotfiles_profile)"
 ## helpers
 update_repo(){
   cd "${DOTFILES_ROOT}" || exit 1
-  git pull -q || echo "offline — skipping repo update"
+  # SSH rejects group-writable configs, including files behind symlinks.
+  (umask go-w; git pull -q --ff-only) ||
+    fail "git pull failed. To use this checkout offline, run DOTFILES_LINKS_ONLY=1 sh deploy.sh"
 }
 
 os_setup(){
@@ -48,46 +63,39 @@ os_setup(){
       pkg_install="sudo apt-get install -y"
       package_list="editorconfig  emacs-nox git tmux vim-nox zsh"
     elif grep -qi "red hat" /proc/version; then
-      ### enable epel repo to have access to expanded package library
-      sudo yum install -y epel-release
       system_os="redhat"
       pkg_install="sudo yum install -y"
       package_list="emacs-nox git tmux vim-enhanced zsh"
     fi
   fi
-  echo "setting up your dotfiles and default packages for a $system_os system..."
-  echo ""
+  [ -n "${system_os:-}" ] || fail "unsupported system: $system_type"
+  echo "system: $system_os"
 }
 
 verify_packages(){
+  if [ "$system_os" = "redhat" ]; then
+    sudo yum install -y epel-release || fail "could not install epel-release"
+  fi
   # intentional word splitting: pkg_install and package_list are space-separated lists
   # shellcheck disable=SC2086
-  $pkg_install $package_list
+  $pkg_install $package_list || fail "required packages failed: $package_list"
   if [ "$system_os" = "macos" ]; then
     # intentional word splitting: cask_package_list is a space-separated list
     # shellcheck disable=SC2086
-    brew install --cask $cask_package_list
+    brew install --cask $cask_package_list || fail "required casks failed: $cask_package_list"
   fi
   if [ "$system_os" = "arch" ]; then
     aur_list="${DOTFILES_ROOT}/scripts/list-aur-packages.sh"
-    if [ -x "$aur_list" ]; then
-      aur_pkgs=""
-      while IFS= read -r pkg || [ -n "$pkg" ]; do
-        [ -n "$pkg" ] || continue
-        aur_pkgs="$aur_pkgs $pkg"
-      done <<EOF
-$("$aur_list")
-EOF
-      if [ -n "$aur_pkgs" ]; then
-        echo "installing AUR packages from omarchy/aur.packages..."
-        # shellcheck disable=SC2086
-        omarchy pkg aur add $aur_pkgs
-      fi
+    aur_pkgs=$("$aur_list") || fail "could not read omarchy/aur.packages"
+    if [ -n "$aur_pkgs" ]; then
+      echo "installing AUR packages from omarchy/aur.packages..."
+      # shellcheck disable=SC2086
+      omarchy pkg aur add $aur_pkgs || fail "could not install packages from omarchy/aur.packages"
     fi
     # Omarchy 4.5 installs a self-updating AppImage, not an AUR package.
     # Preserve an existing install and its selected update channel.
     if [ ! -x "$HOME/.local/share/t3code/T3-Code.AppImage" ]; then
-      omarchy install ai t3-code nightly --no-launch || return 1
+      omarchy install ai t3-code nightly --no-launch || fail "could not install T3 Code"
     fi
     # Omarchy 4.6 ships coding-agent CLIs as packages in its own repo (instead of mise).
     if command -v omarchy >/dev/null 2>&1; then
@@ -97,8 +105,7 @@ EOF
           # A broken CLI install must not stop the linking that follows
           # (verify_packages failing exits deploy before symlink_configs).
           if ! omarchy install ai cli "$agent"; then
-            echo "warning: could not install $agent CLI; continuing."
-            echo "  retry later: omarchy install ai cli $agent"
+            warn "could not install $agent CLI. Retry with: omarchy install ai cli $agent"
           fi
         fi
       done
@@ -175,8 +182,16 @@ sync_skill_target(){
         "$DOTFILES_ROOT/"*|"$HOME/dotfiles/"*|"$local_dir/"*|"$dest/"*) rm -f "$target" ;;
       esac
     done
-  elif [ -L "$target_dir" ] || [ ! -e "$target_dir" ]; then
-    ln -sfn "$dest" "$target_dir"
+  elif [ -L "$target_dir" ]; then
+    case "$(readlink "$target_dir")" in
+      "$dest") ;;
+      "$shared") ln -sfn "$dest" "$target_dir" ;;
+      *) warn "leaving custom skills link in place: $target_dir" ;;
+    esac
+  elif [ ! -e "$target_dir" ]; then
+    ln -s "$dest" "$target_dir"
+  else
+    warn "leaving custom skills file in place: $target_dir"
   fi
 }
 
@@ -188,12 +203,11 @@ link_agent_skills(){
   local_dir="$HOME/.agents/skills-local"
   dest="$HOME/.agents/skills"
 
-  mkdir -p "$shared" "$local_dir" "$dest"
-
   if [ -L "$dest" ]; then
+    [ "$(readlink "$dest")" = "$shared" ] || fail "refusing to replace custom skills link: $dest"
     rm -f "$dest"
-    mkdir -p "$dest"
   fi
+  mkdir -p "$local_dir" "$dest"
 
   link_skills_from "$shared" "$dest"
   link_skills_from "$local_dir" "$dest"
@@ -218,45 +232,20 @@ link_agent_skills(){
   sync_skill_target "$HOME/.gemini/config/skills"
 }
 
-# On arch, omarchy ships stock user configs at several repo-managed paths
-# (editor configs, the vendored omarchy files, bin scripts). Guarded link
-# modes skip existing targets, and force replaces real files outright — so
-# before linking, move any real (non-symlink) target aside exactly once.
-# Driven by the manifest (non-mac-scoped link|force entries) so future links
-# inherit backup behavior automatically; machine-local .bak-omarchy copies
-# are never committed. Symlinks are left for doctor.sh to flag.
-backup_omarchy_configs(){
-  [ "$system_os" = "arch" ] || return 0
-  manifest="${DOTFILES_ROOT}/scripts/links.conf"
-  [ -r "${manifest}" ] || return 0
-  while IFS='|' read -r mode scope target src; do
-    case "${mode}" in ''|\#*) continue ;; esac
-    [ "$(scope_os "${scope}")" = "mac" ] && continue
-    scope_profile_ok "${scope}" "${machine_profile}" || continue
-    case "${mode}" in
-      link|force) ;;
-      *) continue ;;
-    esac
-    case "${target}" in
-      /*) t="${target}" ;;
-      *) t="${HOME}/${target}" ;;
-    esac
-    [ -e "${t}" ] || continue
-    [ -L "${t}" ] && continue
-    backup="${t}.bak-omarchy"
-    [ -e "${backup}" ] && backup="${backup}-$(date +%Y%m%d%H%M%S)"
-    mv "${t}" "${backup}" && echo "backed up ${t} -> ${backup}"
-  done < "${manifest}"
-
-  ## supplemental: omarchy's XDG emacs dir is not a manifest target (the repo
-  ## links ~/.emacs and ~/.emacs.d/*), but it must move aside so emacs
-  ## unambiguously reads the repo's init chain
-  t="${HOME}/.config/emacs"
-  if [ -e "${t}" ] && [ ! -L "${t}" ]; then
-    backup="${t}.bak-omarchy"
-    [ -e "${backup}" ] && backup="${backup}-$(date +%Y%m%d%H%M%S)"
-    mv "${t}" "${backup}" && echo "backed up ${t} -> ${backup}"
+# Arch only. Back up one target immediately before linking it. mv -n may
+# report success without moving anything, so check both paths.
+backup_omarchy_config(){
+  backup="$1.bak-omarchy"
+  suffix=0
+  while [ -e "$backup" ] || [ -L "$backup" ]; do
+    suffix=$((suffix+1))
+    backup="$1.bak-omarchy-$suffix"
+  done
+  mv -nT "$1" "$backup" || fail "could not back up $1 to $backup"
+  if [ -e "$1" ] || [ -L "$1" ] || [ ! -e "$backup" ]; then
+    fail "could not verify backup of $1 at $backup"
   fi
+  echo "backed up $1 -> $backup"
 }
 
 # On arch/omarchy the login shell should be /usr/bin/zsh so the repo's zsh
@@ -266,10 +255,11 @@ offer_login_shell_change(){
   login_shell="$(getent passwd "$(id -un)" | cut -d: -f7)"
   [ "$login_shell" = "/usr/bin/zsh" ] && return 0
   printf 'login shell is %s — change it to /usr/bin/zsh? [y/N] ' "${login_shell:-unknown}"
-  read -r reply
+  read -r reply || reply=n
   case "$reply" in
     y|Y|yes)
-      sudo chsh -s /usr/bin/zsh "$(id -un)" && echo "login shell changed to /usr/bin/zsh (re-login to use it)"
+      sudo chsh -s /usr/bin/zsh "$(id -un)" || fail "could not change login shell"
+      echo "login shell changed to /usr/bin/zsh (re-login to use it)"
       ;;
     *)
       echo "keeping ${login_shell}; run: chsh -s /usr/bin/zsh"
@@ -277,15 +267,16 @@ offer_login_shell_change(){
   esac
 }
 
-# Apply links/copies from scripts/links.conf — the single source of truth
-# shared with scripts/doctor.sh. Add new links there, not here; only bespoke
-# logic lives in symlink_configs below.
-apply_links(){
+# Run the same checks before installation and again just before each write.
+# Only Arch adopts real files, and only after a successful backup.
+process_links(){
+  phase=$1
   manifest="${DOTFILES_ROOT}/scripts/links.conf"
-  [ -r "${manifest}" ] || { echo "missing link manifest at ${manifest}, exiting..." ; exit 1; }
-  echo "machine profile: ${machine_profile} ($(dotfiles_profile_source))"
+  [ -r "$manifest" ] || fail "missing link manifest: $manifest"
   while IFS='|' read -r mode scope target src; do
     case "${mode}" in ''|\#*) continue ;; esac
+    case "$mode" in link|force|forcelink|copy) ;; *) fail "unknown link mode: $mode" ;; esac
+    case "$scope" in all|mac|linux|linux-desktop|linux-laptop) ;; *) fail "unknown link scope: $scope" ;; esac
     scope_profile_ok "${scope}" "${machine_profile}" || continue
     os_scope="$(scope_os "${scope}")"
     if [ "${os_scope}" = "mac" ] && [ "${system_os}" != "macos" ]; then
@@ -297,79 +288,134 @@ apply_links(){
         *) continue ;;
       esac
     fi
+    case "$target" in ''|*/|.|..|*/..|../*|*/../*) fail "invalid link target: $target" ;; esac
+    case "$src" in ''|/*|..|*/..|../*|*/../*|*'|'*) fail "invalid source for $target: $src" ;; esac
     case "${target}" in
       /*) t="${target}" ;;
       *) t="${HOME}/${target}" ;;
     esac
     s="${DOTFILES_ROOT}/${src}"
-    mkdir -p "$(dirname "${t}")"
-    case "${mode}" in
-      link)
-        [ ! -e "${t}" ] && ln -s "${s}" "${t}"
-        ;;
-      force)
-        if [ -d "${t}" ] && [ ! -L "${t}" ]; then
-          rm -rf "${t}"
-        fi
-        ln -sfn "${s}" "${t}"
-        ;;
-      forcelink)
-        if [ -L "${t}" ] || [ ! -e "${t}" ]; then
-          ln -sfn "${s}" "${t}"
-        fi
-        ;;
-      copy)
-        [ ! -e "${t}" ] && cp -rp "${s}" "${t}"
-        ;;
-      *)
-        echo "unknown link mode '${mode}' in ${manifest} (line for ${target}), exiting..."
-        exit 1
-        ;;
+    [ -e "$s" ] || fail "missing source for $t: $s"
+    parent=${t%/*}
+    while [ ! -e "$parent" ] && [ ! -L "$parent" ]; do
+      parent=${parent%/*}
+      [ -n "$parent" ] || parent=/
+    done
+    [ -d "$parent" ] || fail "not a directory: $parent"
+
+    action="link"
+    if [ -L "$t" ]; then
+      current=$(readlink "$t")
+      if [ "$mode" != copy ] && [ "$current" = "$s" ]; then
+        continue
+      fi
+      case "$mode" in
+        force|forcelink)
+          case "$current" in
+            "$DOTFILES_ROOT"/*) action=relink ;;
+            *) fail "refusing to replace unmanaged symlink: $t -> $current" ;;
+          esac
+          ;;
+        *)
+          [ -e "$t" ] || fail "dangling symlink: $t -> $current"
+          if [ "$phase" = check ]; then
+            if [ "$mode" = copy ]; then
+              warn "expected a local copy at $t. Edits will follow the existing symlink to $current"
+            else
+              warn "keeping existing symlink: $t -> $current"
+            fi
+          fi
+          continue ;;
+      esac
+    elif [ -e "$t" ]; then
+      case "$system_os:$mode" in
+        arch:link|arch:force) action="backup-and-link" ;;
+        *:force) fail "move existing $t aside before deploying" ;;
+        *:copy) continue ;;
+        *) [ "$phase" != check ] || warn "keeping local file: $t"; continue ;;
+      esac
+    elif [ "$mode" = copy ]; then
+      action=copy
+    fi
+
+    if [ "$phase" = check ]; then
+      [ "$dry_run" = 0 ] || echo "$action $t <- $s"
+      continue
+    fi
+    mkdir -p "${t%/*}/"
+    case "$action" in
+      copy) cp -Rp "$s" "$t" ;;
+      link) ln -s "$s" "$t" ;;
+      relink) ln -sfn "$s" "$t" ;;
+      backup-and-link)
+        backup_omarchy_config "$t"
+        if ! ln -s "$s" "$t"; then
+          mv -nT "$backup" "$t" && [ ! -e "$backup" ] ||
+            fail "link failed for $t. Original saved at $backup"
+          fail "link failed for $t. Restored original"
+        fi ;;
     esac
   done < "${manifest}"
+
+  # The stock XDG Emacs directory can shadow the ~/.emacs init chain.
+  t="$HOME/.config/emacs"
+  if [ "$system_os" = arch ] && [ -e "$t" ] && [ ! -L "$t" ]; then
+    if [ "$phase" = apply ]; then
+      backup_omarchy_config "$t"
+    elif [ "$dry_run" = 1 ]; then
+      echo "back up $t"
+    fi
+  fi
 }
+
+# Keep the installer's generated template out of HOME. The manifest owns
+# .zshrc, including the choice to preserve an existing one.
+install_oh_my_zsh() (
+  installer=$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh) ||
+    fail "could not download Oh My Zsh"
+  [ -n "$installer" ] || fail "empty Oh My Zsh installer"
+  zdot=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-zsh.XXXXXXXX")
+  trap 'rm -f "$zdot/.zshrc" "$zdot/.zshrc-omztemp"; rmdir "$zdot"' EXIT
+  ZSH="$HOME/.oh-my-zsh" ZDOTDIR="$zdot" sh -c "$installer" "" --unattended --keep-zshrc ||
+    fail "Oh My Zsh installer failed"
+  [ -f "$HOME/.oh-my-zsh/oh-my-zsh.sh" ] && [ -r "$HOME/.oh-my-zsh/oh-my-zsh.sh" ] ||
+    fail "Oh My Zsh installer did not create a readable oh-my-zsh.sh"
+)
 
 symlink_configs(){
   cd ~ || exit 1
+  if [ ! -d "$HOME/.oh-my-zsh" ]; then
+    install_oh_my_zsh
+  fi
 
   ## mac bespoke (everything else lives in scripts/links.conf)
   if [ "$system_os" = "macos" ]; then
-    [ ! -d ~/iCloudDrive ] && [ -d ~/Library/Mobile\ Documents/com~apple~CloudDocs ] && \
+    [ ! -e ~/iCloudDrive ] && [ ! -L ~/iCloudDrive ] && [ -d ~/Library/Mobile\ Documents/com~apple~CloudDocs ] && \
       ln -s ~/Library/Mobile\ Documents/com~apple~CloudDocs ~/iCloudDrive
   fi
 
   ## all platforms: ssh config.d placeholder (both ssh_config forks include config.d/*)
-  mkdir -p ~/.ssh/config.d
-  [ ! -e ~/.ssh/config.d/ssh_config ] && touch ~/.ssh/config.d/ssh_config
+  (
+    umask 077
+    mkdir -p ~/.ssh/config.d
+    if [ ! -e ~/.ssh/config.d/ssh_config ] && [ ! -L ~/.ssh/config.d/ssh_config ]; then
+      touch ~/.ssh/config.d/ssh_config
+    fi
+  )
 
   ## all bespoke
-  if [ ! -d ~/.oh-my-zsh ]; then
-    sh -c "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)" "" --unattended
-    rm -f ~/.zshrc
-  fi
-  [ ! -d ~/tmp ] && mkdir ~/tmp
-  [ ! -d ~/.emacs.d ] && mkdir ~/.emacs.d
-  [ ! -d ~/.emacs.d/views ] && mkdir ~/.emacs.d/views
-  [ ! -e ~/.emacs.d/views/agenda.html ] && touch ~/.emacs.d/views/agenda.html
-  # virtualenvwrapper hooks (bootstrap originally linked these; only when the
-  # dir already exists — virgin machines get the dir created without hooks)
-  if [ -d ~/.virtualenvs ]; then
-    ln -sfn "${DOTFILES_ROOT}/utils/virtualenvwrapper-zsh-hooks/postactivate" ~/.virtualenvs/postactivate
-    ln -sfn "${DOTFILES_ROOT}/utils/virtualenvwrapper-zsh-hooks/postdeactivate" ~/.virtualenvs/postdeactivate
-  else
-    mkdir ~/.virtualenvs
-  fi
+  mkdir -p ~/tmp ~/.emacs.d/views
+  [ ! -e ~/.emacs.d/views/agenda.html ] && [ ! -L ~/.emacs.d/views/agenda.html ] && touch ~/.emacs.d/views/agenda.html
   link_agent_skills
 
   ## manifest-driven links/copies
-  backup_omarchy_configs
-  apply_links
+  process_links apply
   if [ "$system_os" = "arch" ]; then
-    python3 "${DOTFILES_ROOT}/scripts/ensure-omarchy-workspaces.py" || return 1
-    sh "${DOTFILES_ROOT}/scripts/omarchy-retire-usage.sh" || return 1
+    python3 "${DOTFILES_ROOT}/scripts/ensure-omarchy-workspaces.py"
+    sh "${DOTFILES_ROOT}/scripts/omarchy-retire-usage.sh"
+    seed_vicinae_shortcuts
+    enable_user_units
   fi
-  seed_vicinae_shortcuts
-  enable_user_units
 }
 
 # shortcuts.json is copy-once (Vicinae writes visit counts). If Vicinae created
@@ -379,6 +425,7 @@ seed_vicinae_shortcuts(){
   repo="${DOTFILES_ROOT}/omarchy/vicinae/shortcuts.json"
   live="${HOME}/.local/share/vicinae/shortcuts/shortcuts.json"
   [ -f "${repo}" ] || return 0
+  [ ! -L "$live" ] || return 0
   command -v python3 >/dev/null 2>&1 || return 0
   added="$(python3 - "${repo}" "${live}" <<'PY'
 import json, os, sys
@@ -423,7 +470,7 @@ PY
 enable_user_units(){
   [ "$system_os" = "arch" ] || return 0
   command -v systemctl >/dev/null 2>&1 || return 0
-  systemctl --user daemon-reload 2>/dev/null
+  systemctl --user daemon-reload || fail "could not reload systemd user units"
   for unit in "${DOTFILES_ROOT}"/omarchy/systemd/user/*.service; do
     [ -e "$unit" ] || continue
     # Static services are activated by their timer/path, not enabled directly.
@@ -434,7 +481,7 @@ enable_user_units(){
     if systemctl --user enable --now "$name" 2>/dev/null; then
       echo "user unit enabled: $name"
     else
-      echo "could not enable user unit: $name (enable manually: systemctl --user enable --now $name)"
+      warn "could not enable user unit: $name (enable manually: systemctl --user enable --now $name)"
     fi
   done
   # .path/.timer units trigger shipped services; they carry [Install]
@@ -448,31 +495,51 @@ enable_user_units(){
     if systemctl --user enable --now "$name" 2>/dev/null; then
       echo "user unit enabled: $name"
     else
-      echo "could not enable user unit: $name (enable manually: systemctl --user enable --now $name)"
+      warn "could not enable user unit: $name (enable manually: systemctl --user enable --now $name)"
     fi
   done
   if [ -f /usr/lib/systemd/user/vicinae.service ]; then
     if systemctl --user enable --now vicinae.service 2>/dev/null; then
       echo "user unit enabled: vicinae.service"
     else
-      echo "could not enable user unit: vicinae.service (enable manually: systemctl --user enable --now vicinae.service)"
+      warn "could not enable user unit: vicinae.service (enable manually: systemctl --user enable --now vicinae.service)"
     fi
   fi
 }
 
 
 ## work begins here
-if [ "${DOTFILES_LINKS_ONLY:-0}" = "1" ]; then
-  # testing/maintenance mode: linking only, no repo update or package install
+if [ "$dry_run" = 1 ]; then
+  echo "dry run: checking the local checkout without changing anything"
+elif [ "${DOTFILES_LINKS_ONLY:-0}" = 1 ]; then
   echo "links-only mode: skipping repo update and package install..."
-  os_setup
-  symlink_configs || exit 1
 else
   update_repo
-  os_setup
-  verify_packages || exit 1
-  symlink_configs || exit 1
-  offer_login_shell_change
 fi
-echo ""
-echo "setup complete!"
+os_setup
+echo "machine profile: $machine_profile ($(dotfiles_profile_source))"
+case "$system_os:$machine_profile" in
+  arch:desktop|arch:laptop) ;;
+  arch:*) fail "unknown machine profile: $machine_profile" ;;
+esac
+process_links check
+if [ -e "$HOME/.oh-my-zsh" ] || [ -L "$HOME/.oh-my-zsh" ]; then
+  [ -f "$HOME/.oh-my-zsh/oh-my-zsh.sh" ] && [ -r "$HOME/.oh-my-zsh/oh-my-zsh.sh" ] ||
+    fail "incomplete Oh My Zsh installation. Review $HOME/.oh-my-zsh before retrying"
+elif [ "$dry_run" = 1 ]; then
+  echo "install Oh My Zsh"
+fi
+if [ "$dry_run" = 1 ]; then
+  echo "end of link preview. Package, skill, migration and service steps were skipped."
+  exit 0
+fi
+
+# Call these directly so errexit remains active inside the functions.
+if [ "${DOTFILES_LINKS_ONLY:-0}" != 1 ]; then verify_packages; fi
+symlink_configs
+if [ "${DOTFILES_LINKS_ONLY:-0}" != 1 ]; then offer_login_shell_change; fi
+if [ "$warnings" -gt 0 ]; then
+  echo "setup finished with $warnings warning(s). Review the messages above."
+else
+  echo "setup complete!"
+fi

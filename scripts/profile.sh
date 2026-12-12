@@ -12,8 +12,8 @@
 #      committed; e.g. `echo laptop > ~/.config/dotfiles/profile`)
 #   3. detection: "laptop" when the machine has a system battery
 #   4. "desktop"
-# An unknown profile matches no profile-scoped lines, so a typo leaves those
-# files alone instead of linking another machine's config over them.
+# An unknown profile matches no profile-scoped lines. Deploy rejects it on
+# Omarchy before installing a loader for a missing workspace module.
 
 dotfiles_profile_file="${HOME}/.config/dotfiles/profile"
 # overridable so the detection can be tested against fixture directories

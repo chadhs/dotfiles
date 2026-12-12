@@ -88,11 +88,11 @@ Local rollback copies live in `~/.local/state/omarchy/backups/`, outside Git.
 Backup/recovery filename patterns are ignored. Commit configuration and
 maintenance instructions, not copied app data, usage records, or backups.
 
-Before redeploying, inspect any live file that replaced a repo symlink.
-Preserve desired live changes in the repo first; force-link deployment can
-otherwise overwrite them. `DOTFILES_LINKS_ONLY=1 sh deploy.sh` skips package
-installation and pulling, but still manages links and user services. It is
-not a dry run.
+Preview link changes with `sh deploy.sh --dry-run`. Review live edits before
+relinking. Deploy moves real files at managed `link` and `force` targets to
+adjacent `.bak-omarchy` backups and stops if the backup fails.
+`DOTFILES_LINKS_ONLY=1 sh deploy.sh` skips package managers and pulling, but
+still writes files and manages user services.
 
 `shell.json` is a copy-once template, not a link. Omarchy writes a new file
 whenever bar or plugin settings change (`omarchy bar` commands,
@@ -518,12 +518,15 @@ mkdir -p ~/.config/dotfiles && echo laptop > ~/.config/dotfiles/profile
 
 `sh scripts/doctor.sh` prints the active profile and its source as INFO. It
 warns when the profile matches no profile-scoped lines, and when a profile set
-by hand disagrees with what detection finds. An unknown profile skips the four
-files rather than linking another machine's config over them.
+by hand disagrees with what detection finds. Deploy stops on an unknown
+profile before changing links or loading a missing workspace module.
 
 The shared shortcuts (Mac-style editing, Moom, Switcharoo, Cmd+W) live in both
 `hypr/bindings.lua` and `hypr/laptop/bindings.lua`. Change both when editing
-one of those; machine-only bindings stay in their own file.
+one of those. Machine-only bindings stay in their own file. Super+W sends
+Ctrl+Shift+W to Ghostty, Ctrl+W to other tagged multi-tab apps, and closes
+the active window elsewhere. Run `lua scripts/tests/super-w.lua` from the
+repository root to check both profiles without closing any windows.
 
 ## ghostty config caveat: the text-size slider
 

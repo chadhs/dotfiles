@@ -1,14 +1,10 @@
-ForwardAgent yes
-KeepAlive yes
-ServerAliveInterval 100
-
-Host *
-ControlPath /tmp/%%h-%%p-%%r
-
-# add additional localized configuration to config.d/ssh_config
-# add your identities to config.d/ssh_config using the following format
-## Host *
-## IdentityFile ~/.ssh/id_rsa
-
+# OpenSSH uses the first matching value. Only opt in to agent forwarding
+# in a host-specific block in ~/.ssh/config.d/ssh_config.
 Include config.d/*
 Include ~/.colima/ssh_config
+
+Host *
+  ForwardAgent no
+  TCPKeepAlive yes
+  ServerAliveInterval 100
+  ControlPath ~/.ssh/cm-%C

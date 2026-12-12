@@ -90,9 +90,8 @@ fi
 
 ## update dot files
 function update-dotfiles(){
-    curdir=$(pwd)
-    cd ~/dotfiles && git pull && sh deploy.sh
-    cd $curdir
+    # deploy.sh pulls once. Return its status without changing the caller's cwd.
+    sh "$HOME/dotfiles/deploy.sh"
 }
 
 ## fix emacs packages

@@ -12,7 +12,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: shellcheck (sh scripts)
         # weekly-update.sh is zsh; shellcheck only supports sh/bash/dash/ksh
-        run: shellcheck deploy.sh scripts/bootstrap-mac.sh scripts/macos-defaults.sh scripts/doctor.sh scripts/profile.sh
+        run: shellcheck -x deploy.sh scripts/bootstrap-mac.sh scripts/macos-defaults.sh scripts/doctor.sh scripts/profile.sh scripts/tests/*.sh utils/git-hooks/_delegate utils/git-hooks/commit-msg
+      - name: deployment, Git hooks and SSH defaults
+        run: |
+          sh scripts/tests/deploy.sh
+          sh scripts/tests/git-hooks.sh
+          sh scripts/tests/ssh-config.sh
       - name: link manifest lint
         run: |
           awk -F'|' '
@@ -34,12 +39,16 @@ jobs:
         run: |
           sh -n deploy.sh
           for f in scripts/*.sh; do sh -n "$f"; done
-      - name: syntax check (zsh script)
+      - name: Zsh syntax and Omarchy shortcuts
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq zsh
+          sudo apt-get update -qq && sudo apt-get install -y -qq zsh lua5.4
           zsh -n scripts/weekly-update.sh
+          zsh -n shells/sh_aliases
+          lua5.4 scripts/tests/super-w.lua
 
   editors:
+    env:
+      NVIM_VERSION: v0.12.6
     strategy:
       fail-fast: false
       matrix:
@@ -48,9 +57,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: rhysd/action-setup-vim@v1
+        if: runner.os != 'Windows'
         with:
           neovim: true
-          version: v0.12.6
+          version: ${{ env.NVIM_VERSION }}
+      # action-setup-vim requires unzip.exe, which isn't on every Windows runner.
+      - name: install Neovim with native ZIP support
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'nvim-win64.zip'
+          Invoke-WebRequest "https://github.com/neovim/neovim/releases/download/$env:NVIM_VERSION/nvim-win64.zip" -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '4e12b7103b601ffc8f25954b4da100f339faa73dccb69a5b135e897fa3d893ed') {
+            throw 'Unexpected Neovim Windows ZIP checksum'
+          }
+          Expand-Archive -LiteralPath $zip -DestinationPath $env:RUNNER_TEMP
+          Join-Path $env:RUNNER_TEMP 'nvim-win64/bin' | Add-Content -LiteralPath $env:GITHUB_PATH
       - uses: jcs090218/setup-emacs@master
         with:
           version: '30.2'

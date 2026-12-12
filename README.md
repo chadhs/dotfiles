@@ -67,14 +67,26 @@ the window switcher (switcharoo) and window overview (switchboard) are plugin-ma
 - **git over SSH** uses per-account keys via `core.sshCommand` in `~/.gitconfig.d/*` — **copy the keys manually** to `~/.ssh/` on a new machine (machine-local, never in the repo), e.g. `~/.ssh/chad-mac_rsa`.
 - **keep SSH agents from changing the selected Git account**: each account file should use `ssh -o IdentitiesOnly=yes -i ~/.ssh/<account-key>` for `core.sshCommand`. The template includes this flag. These files are copied only once, so update existing local account files manually while retaining their machine-specific key paths. A setup agent should be scoped to its command, e.g. `ssh-agent bash -c 'ssh-add "$HOME/.ssh/id_ed25519" && exec your-setup-command'`, rather than replacing the current shell’s agent.
 - **git over HTTPS** has no credential helper on linux by default; if ever needed, set `helper = !gh auth git-credential` in `~/.gitconfig-local` (it composes with the direnv token flow) — commented recipe in `utils/gitconfig-local`.
-- before linking, `deploy.sh` moves any real (non-symlink) files at repo-managed targets aside to `<target>.bak-omarchy` (never overwritten, machine-local) — stock omarchy configs (`~/.config/nvim`, `~/.config/emacs`, the owned omarchy files, bin scripts) are preserved and the links take over cleanly.
+
+### git hooks and ssh on macOS and Omarchy
+
+The global hooks filter attribution in commit messages and delegate to executable hooks installed in Git's hooks directory, including in linked worktrees. A tracked `.husky/` directory no longer opts a project into running code. For a trusted project, review its scripts and install the hooks you want locally. Setting a repository-specific `core.hooksPath` bypasses the global filter.
+
+SSH uses a per-connection socket under `~/.ssh/cm-%C`. Local includes take precedence over the defaults. Agent forwarding is off unless you opt in for a specific destination in `~/.ssh/config.d/ssh_config`. For example, replace the name below with a host you trust and that needs your agent for a second hop.
+
+```sshconfig
+Host trusted-bastion
+  ForwardAgent yes
+```
+
+Check the result without connecting with `ssh -G trusted-bastion | grep -E '^(forwardagent|controlpath) '`.
 
 ### keeping config changes in sync
-the `deploy.sh` script is designed to setup base packages and symlinks; it is also called by the bootstrap script.
+1. Preview the local manifest with `sh deploy.sh --dry-run`. It reports planned links, copies, backups and conflicts without pulling, installing, writing files or starting services.
+2. Run `sh deploy.sh` to update with a fast-forward pull, check the manifest, install required packages and apply the configuration. A failed pull, required install, backup or link stops deployment. Optional agent CLI and service enablement failures produce warnings.
+3. For maintenance from the current checkout, `DOTFILES_LINKS_ONLY=1 sh deploy.sh` skips Git and package managers. It still writes files, installs Oh My Zsh if missing, and manages Omarchy user services.
 
-`sh deploy.sh` is idempotent and safe to re-run for symlink maintenance (prefer running it intentionally, not as a login hook).
-
-all managed symlinks and copy-once baseline files are defined in **`scripts/links.conf`** — the single source of truth shared by `deploy.sh` (applies them) and `scripts/doctor.sh` (verifies them). to manage a new config file, add a line there rather than editing the scripts. run with `DOTFILES_LINKS_ONLY=1 sh deploy.sh` to apply links without the repo update or package installs.
+[`scripts/links.conf`](scripts/links.conf) drives both deployment and `scripts/doctor.sh`. Copy-once files keep their local edits. On Omarchy, real files and directories at `link` or `force` targets move to `<target>.bak-omarchy`, with a numeric suffix if needed. If linking fails, deploy tries to restore that target. Earlier successful changes remain in place. On macOS, move any existing Git hooks directory aside yourself after reviewing it. Deploy refuses to replace it.
 
 ### agent coding setup
 shared skills live in `utils/agents/skills/`. after `deploy.sh`, Codex, Cursor, OpenCode, and Copilot discover them in `~/.agents/skills`. Claude uses `~/.claude/skills`, and T3's Antigravity provider uses `~/.gemini/config/skills`. see [utils/agents/README.md](utils/agents/README.md).

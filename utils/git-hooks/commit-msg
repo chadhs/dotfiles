@@ -24,18 +24,5 @@ awk '
   { skip_blank = 0; print }
 ' "$msg_file" > "$tmp" && mv "$tmp" "$msg_file"
 
-local_hook=
-if [ -d .git ] || git rev-parse --git-dir >/dev/null 2>&1; then
-  git_dir=$(git rev-parse --git-dir 2>/dev/null) || git_dir=.git
-  if [ -x "$git_dir/hooks/commit-msg" ]; then
-    local_hook="$git_dir/hooks/commit-msg"
-  elif [ -x .husky/commit-msg ]; then
-    local_hook=.husky/commit-msg
-  fi
-fi
-
-if [ -n "$local_hook" ]; then
-  exec "$local_hook" "$@"
-fi
-
-exit 0
+# shellcheck source=utils/git-hooks/_delegate
+. "$(dirname "$0")/_delegate"
