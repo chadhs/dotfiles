@@ -34,6 +34,7 @@ are specific to this machine and need review on another computer.
 | `applications/nixfred.blip.desktop` | `~/.local/share/applications/nixfred.blip.desktop` | Blip Messages launcher for Omarchy and Vicinae; requires the Blip plugin |
 | `applications/iCloud *.desktop`, `applications/icons/` | `~/.local/share/applications/`, `~/.local/share/icons/hicolor/256x256/apps/` | iCloud web app launchers and icons (see below) |
 | `plugins/patches/` | — | local patches for plugin-manager-managed plugins (see below) |
+| [themed/t3code-composer.patch](themed/t3code-composer.patch) | manual | [temporary fix for the first T3 Code prompt](#temporary-t3-code-composer-fix) |
 | `plugins/animated-lock/render-matrix.py` | — | renders the quarter-speed Matrix lock screen video |
 | `docs/moom-omarchy-plan.md` | — | design doc for `omarchy-moom` + the Moom chords in `bindings.lua` |
 | `docs/display-profiles.md` | — | DisplayCAL / SpyderX ICC workflow and how Hyprland loads them |
@@ -102,6 +103,48 @@ only where no `shell.json` exists, and from then on each machine's live file
 wins. Make a change on each machine that should have it, and update the repo
 template only when new machines should start with it. Doctor reports drift as
 INFO.
+
+## Temporary T3 Code composer fix
+
+With Omarchy 4.6.1-1 and T3 Code 0.1.15, the Omarchy theme shows a lighter
+band under the first letters of a new thread's prompt. T3 moves its glass
+layer inside the focus border when it shows the checkout row. The patch
+hides that layer only while the row is visible.
+
+**Test the stock theme after an Omarchy or T3 update.** The local template
+replaces the entire packaged file. `sh scripts/omarchy-post-update.sh` warns
+when the two files differ by more than the saved patch. To test without the
+override, move it to the backup directory and refresh the theme.
+
+```sh
+themed="$HOME/.config/omarchy/themed"
+backup="$HOME/.local/state/omarchy/backups"
+mkdir -p "$backup" &&
+  mv "$themed/t3code.css.tpl" "$backup/t3code.css.tpl.$(date +%s)" &&
+  omarchy theme refresh
+```
+
+In T3, select **Omarchy** and focus a new thread in a Git project with
+**Current checkout** visible. Type two lines and check for an even fill
+and a clear focus border. Check a follow-up prompt too. If both look right,
+leave the override out and revert the dotfiles commit that added this patch,
+its documentation and the audit check. Deployment never reinstalls it.
+
+If the band remains, run the following from the repo root to patch a user
+copy of the current template. If the patch no longer applies, review the
+new template before restoring any CSS.
+
+```sh
+stock="${OMARCHY_PATH:-/usr/share/omarchy}/default/themed"
+themed="$HOME/.config/omarchy/themed"
+fix="$PWD/omarchy/themed/t3code-composer.patch"
+test ! -e "$themed/t3code.css.tpl" &&
+  git -C "$stock" apply --check "$fix" &&
+  mkdir -p "$themed" &&
+  cp "$stock/t3code.css.tpl" "$themed/" &&
+  git -C "$themed" apply "$fix" &&
+  omarchy theme refresh
+```
 
 ## Matrix screensaver lock
 

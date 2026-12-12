@@ -14,7 +14,7 @@
 #   2. switcharoo global shortcuts + sentinel binds live
 #   3. switchboard service responds
 #   4. hyprctl configerrors empty
-#   5. shell.json drift vs omarchy's current template
+#   5. shell.json and temporary T3 Code override vs packaged templates
 #   6. doctor.sh (symlink integrity and the rest)
 
 ## resolve paths (safe to run from anywhere)
@@ -151,6 +151,20 @@ else
     warn "shell.json: omarchy template has top-level keys ours lacks: $(echo $missing_keys) — review and fold in if needed ($template)"
   else
     pass "shell.json: required sections present; omitted dock settings inherit stock defaults"
+  fi
+fi
+
+# A local T3 template masks upstream fixes until we move it aside and refresh.
+t3_stock="$OMARCHY_TEMPLATES/default/themed/t3code.css.tpl"
+t3_override="$HOME/.config/omarchy/themed/t3code.css.tpl"
+if [ -f "$t3_override" ] && grep -Fq '[data-slot="composer-shell"][data-context-row]' "$t3_override"; then
+  if [ ! -f "$t3_stock" ]; then
+    warn "T3 Code stock template missing at $t3_stock — review the temporary override (omarchy/README.md)"
+  elif diff -u --suppress-blank-empty --label a/t3code.css.tpl --label b/t3code.css.tpl \
+      "$t3_stock" "$t3_override" | cmp -s - "$REPO_ROOT/omarchy/themed/t3code-composer.patch"; then
+    info "T3 Code composer workaround active — test stock after T3 or Omarchy updates (omarchy/README.md)"
+  else
+    warn "T3 Code template diff changed — test stock before keeping the composer workaround (omarchy/README.md)"
   fi
 fi
 
