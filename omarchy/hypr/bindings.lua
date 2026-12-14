@@ -396,6 +396,9 @@ o.rebind("SUPER + ALT + SLASH", "1Password Quick Access", "1password --quick-acc
 -- Clipboard history (same command as the default SUPER+CTRL+V bind).
 o.bind("SUPER + ALT + C", "Clipboard manager", "omarchy-shell shell toggle omarchy.clipboard")
 
+-- Blip: toggle the bar dropdown panel for quick iMessage replies.
+o.bind("SUPER + ALT + M", "Blip", "omarchy-shell shell toggle nixfred.blip")
+
 -- Switchboard: full-screen live window overview (also on 3-finger swipe up,
 -- see input.lua). Bound by keycode (SUPER+SHIFT+backslash) per the plugin's
 -- recommendation; unbound in stock Omarchy.
