@@ -277,7 +277,7 @@ if [ "$system_type" = "Darwin" ]; then
   fi
 
   ## cask apps that deploy.sh-linked configs depend on
-  for app in "Ghostty" "Emacs" "espanso" "Karabiner-Elements"; do
+  for app in "Ghostty" "Emacs" "espanso" "Karabiner-Elements" "LinearMouse"; do
     if [ -d "/Applications/${app}.app" ]; then
       pass "app: ${app}"
     else

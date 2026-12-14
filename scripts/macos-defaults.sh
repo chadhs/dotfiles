@@ -3,7 +3,6 @@
 # Safe to re-run; writes user defaults only (no sudo).
 #
 # Intentionally omitted (unset / system-default on source Mac, or machine-specific):
-# - KeyRepeat / InitialKeyRepeat (system defaults)
 # - AppleShowAllExtensions, Finder path/status bar toggles, _FXSortFoldersFirst, etc.
 # - screencapture location/type (source Mac pointed at a project folder)
 # - minimize-to-application, LSQuarantine, NSDocumentSaveNewDocumentsToCloud
@@ -16,6 +15,12 @@ echo "applying macOS defaults..."
 defaults write NSGlobalDomain AppleInterfaceStyleSwitchesAutomatically -bool true
 defaults write NSGlobalDomain AppleKeyboardUIMode -int 2
 defaults write NSGlobalDomain ApplePressAndHoldEnabled -bool false
+# key repeat in 15ms ticks: 15 (225ms delay) and 2 (30ms / ~33 chars/sec),
+# matching System Settings Fast/Short and sitting between Windows 11 and Omarchy.
+# previous state on this Mac: both keys unset (macOS defaults: 68 delay, 6 rate).
+# use KeyRepeat -int 1 (15ms / ~67 chars/sec) if you want faster than Omarchy.
+defaults write NSGlobalDomain InitialKeyRepeat -int 15
+defaults write NSGlobalDomain KeyRepeat -int 2
 defaults write NSGlobalDomain AppleMiniaturizeOnDoubleClick -bool false
 defaults write NSGlobalDomain com.apple.keyboard.fnState -bool false
 defaults write NSGlobalDomain com.apple.springing.enabled -bool true

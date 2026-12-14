@@ -1,0 +1,25 @@
+{
+  "$schema": "https://schema.linearmouse.app/0.13.0",
+  "schemes": [
+    {
+      "if": {
+        "device": {
+          "category": "mouse"
+        }
+      },
+      "scrolling": {
+        "distance": {
+          "vertical": 3
+        }
+      },
+      "pointer": {
+        "disableAcceleration": false,
+        "acceleration": 1.2,
+        "speed": 0.14
+      },
+      "buttons": {
+        "universalBackForward": true
+      }
+    }
+  ]
+}

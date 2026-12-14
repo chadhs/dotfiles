@@ -10,7 +10,7 @@ obviously you **want to read** the best part... [emacs-config.org](editors/emacs
 | --- | --- |
 | `editors/` | emacs config ([emacs-config.org](editors/emacs-config.org)), neovim config ([editors/nvim](editors/nvim/README.md)), `ideavimrc`, `editorconfig`, jetbrains plugins |
 | `shells/` | zsh + bash profiles/rc files, `inputrc`, the `digitalnomad` zsh theme |
-| `utils/` | `gitconfig`, `tmux.conf`, ghostty + karabiner + espanso config, `ssh_config`, [agent skills](utils/agents/README.md), [T3 Code](utils/t3-code/README.md), [Thunderbird](utils/thunderbird/README.md), misc tool config and scripts (`project-ruby-exec`, `autogit.sh`, ...) |
+| `utils/` | `gitconfig`, `tmux.conf`, ghostty + karabiner + espanso + linearmouse config, `ssh_config`, [agent skills](utils/agents/README.md), [T3 Code](utils/t3-code/README.md), [Thunderbird](utils/thunderbird/README.md), misc tool config and scripts (`project-ruby-exec`, `autogit.sh`, ...) |
 | `omarchy/` | owned omarchy customizations (hypr keymaps/input, omarchy-shell bar config, moom config, ghostty config, `omarchy-moom` script, plugin patches) — see [omarchy/README.md](omarchy/README.md) |
 | `windows/` | native Windows Neovim and Emacs deployment, dependencies, adapters, and tests. See [windows/README.md](windows/README.md). |
 | `scripts/` | `bootstrap-mac.sh`, `doctor.sh`, `weekly-update.sh`, `omarchy-post-update.sh`, `macos-defaults.sh`, `links.conf`, npm/gem package lists (`deploy.sh` lives at the repo root, like the `Brewfile`) |
@@ -39,6 +39,10 @@ it will:
 - apply macOS defaults (`scripts/macos-defaults.sh`)
 - run `deploy.sh` for symlinks / shell setup
 - optionally switch your login shell to Homebrew zsh
+
+#### macOS external mouse and key repeat setup
+- **external mice (`LinearMouse`)**. installed from the `Brewfile` and configured by [`utils/linearmouse/linearmouse.json`](utils/linearmouse/linearmouse.json) (linked to `~/.config/linearmouse/linearmouse.json` via `scripts/links.conf`). the scheme targets `category: "mouse"` only, so built-in and Apple trackpads keep macOS defaults. for external mice, it keeps macOS natural scrolling on, locks scroll distance to 3 lines per click, tunes adaptive pointer tracking (`acceleration: 1.2`, `speed: 0.14`) to match libinput on Omarchy, and enables universal Back/Forward for mouse side buttons.
+- **key repeat (`scripts/macos-defaults.sh`)**. sets `InitialKeyRepeat` to `15` (225 ms) and `KeyRepeat` to `2` (30 ms, ~33 chars/sec) alongside `ApplePressAndHoldEnabled = false`. macOS uses 15 ms ticks, so this matches System Settings -> Keyboard at Fast and Short and lands between Windows 11 defaults (500 ms delay, 30 chars/sec) and Omarchy defaults (250 ms delay, 40 chars/sec). for backspace faster than Omarchy, run `defaults write -g KeyRepeat -int 1` (15 ms, ~67 chars/sec) and log out and back in.
 
 ### Brewfile location
 the `Brewfile` lives at the **repo root** (not under `scripts/`). that matches Homebrew’s usual layout so `cd ~/dotfiles && brew bundle` works without extra flags, while `scripts/weekly-update.sh` still passes `--file` explicitly.
@@ -117,8 +121,9 @@ things that can't be automated from the shell, in rough order:
 2. **sign into 1Password, iCloud, and the App Store** — `mas` and `scripts/weekly-update.sh` need a signed-in App Store.
 3. **Karabiner-Elements permissions** — grant the system extension and Input Monitoring when macOS prompts (System Settings → Privacy & Security).
 4. **espanso** — grant Accessibility permission, then enable it as a login item.
-5. **Emacs.app first launch** — if Gatekeeper complains, right-click → Open (cask builds are signed but not always notarized).
-6. **PopClip / Moom / other cask apps** — grant Accessibility permissions as prompted on first launch.
+5. **LinearMouse** — grant Accessibility permission (System Settings → Privacy & Security → Accessibility) and enable Start at login under General.
+6. **Emacs.app first launch** — if Gatekeeper complains, right-click → Open (cask builds are signed but not always notarized).
+7. **PopClip / Moom / other cask apps** — grant Accessibility permissions as prompted on first launch.
 
 `sh scripts/doctor.sh` after finishing to confirm everything landed.
 
