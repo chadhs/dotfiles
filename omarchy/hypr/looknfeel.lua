@@ -56,6 +56,15 @@ o.window("((dev\\.zed\\.)?[Zz]ed|code-oss|codium|t3code|(org\\.gnome\\.)?[Nn]aut
 o.window({ tag = "chromium-based-browser" }, { tag = "+confirm-quit" })
 o.window("^(com\\.t3tools\\.T3Code|t3code)$", { tag = "+confirm-quit" })
 
+-- Self-framed launchers (Battle.net, CurseForge, Epic Games Launcher, Steam)
+-- draw their own window controls; append them to Omarchy's o.self_framed_apps
+-- before default.hypr.toggles loads hyprbars so Omarchy's floating titlebar
+-- skips them (no doubled buttons or top-bar overlap).
+local self_framed_launchers = "steam_app_battlenet|[Cc]urse[Ff]orge|EpicGamesLauncher|steam|steamwebhelper"
+o.self_framed_apps = o.self_framed_apps
+  and ("(" .. o.self_framed_apps .. "|" .. self_framed_launchers .. ")")
+  or ("(" .. self_framed_launchers .. ")")
+
 -- https://wiki.hypr.land/Configuring/Basics/Variables/#general
 -- hl.config({
 --   general = {
