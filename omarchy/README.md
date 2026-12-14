@@ -521,12 +521,18 @@ warns when the profile matches no profile-scoped lines, and when a profile set
 by hand disagrees with what detection finds. Deploy stops on an unknown
 profile before changing links or loading a missing workspace module.
 
-The shared shortcuts (Mac-style editing, Moom, Switcharoo, Cmd+W) live in both
-`hypr/bindings.lua` and `hypr/laptop/bindings.lua`. Change both when editing
-one of those. Machine-only bindings stay in their own file. Super+W sends
-Ctrl+Shift+W to Ghostty, Ctrl+W to other tagged multi-tab apps, and closes
-the active window elsewhere. Run `lua scripts/tests/super-w.lua` from the
-repository root to check both profiles without closing any windows.
+The shared shortcuts (Mac-style editing, Moom, Switcharoo, Cmd+W, Cmd+Q) live in
+both `hypr/bindings.lua` and `hypr/laptop/bindings.lua`. Change both when
+editing one of those. Machine-only bindings stay in their own file. Super+W
+sends Ctrl+Shift+W to Ghostty, Ctrl+W to other tagged multi-tab apps, and closes
+the active window elsewhere. Super+Q runs `omarchy-quit-app`, except windows
+tagged `confirm-quit` in `hypr/looknfeel.lua` (Chromium profiles via
+`chromium-based-browser`, plus T3 Code `com.t3tools.T3Code`; Chromium PWAs stay
+untagged) require a second Super+Q press within 1.5s while an Omarchy OSD prompt
+is shown—T3 Code's built-in `confirmQuit` setting only guards native `Ctrl+Q`,
+not Hyprland's `window.close` dispatcher. Run `lua scripts/tests/super-w.lua`
+and `lua scripts/tests/super-q.lua` from the repository root to check both
+profiles without closing any windows.
 
 ## ghostty config caveat: the text-size slider
 

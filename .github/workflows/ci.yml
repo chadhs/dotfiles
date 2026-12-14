@@ -45,6 +45,7 @@ jobs:
           zsh -n scripts/weekly-update.sh
           zsh -n shells/sh_aliases
           lua5.4 scripts/tests/super-w.lua
+          lua5.4 scripts/tests/super-q.lua
 
   editors:
     env:

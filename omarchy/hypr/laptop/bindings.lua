@@ -367,7 +367,68 @@ end)
 -- Mac-style Cmd+Q: quit the whole app by closing every window of its class.
 -- Universal — no injected chords, so apps that ignore CTRL+Q (omawrite,
 -- claude, omacalc) still quit. On a terminal this closes all terminal windows.
-o.rebind("SUPER + Q", "Quit app", "omarchy-quit-app")
+-- Apps tagged "confirm-quit" (see looknfeel.lua: Chromium, T3 Code) require
+-- a second SUPER+Q press within the timeout window so fast-typing slips don't
+-- wipe out every browser profile or active T3 Code session.
+local QUIT_CONFIRM_MS = 1500
+local pending_quit_class = nil
+local pending_quit_token = 0
+
+local function quit_confirm_label(window)
+  if window_has_tag("chromium-based-browser") then
+    return "Chromium"
+  end
+  local class = window.class or window.initial_class or window.initialClass or "app"
+  if class == "com.t3tools.T3Code" or class == "t3code" then
+    return "T3 Code"
+  end
+  return class:gsub("[^%w%s%._%-]", "")
+end
+
+o.rebind("SUPER + Q", "Quit app", function()
+  local window = hl.get_active_window()
+  if not window then
+    return
+  end
+
+  if not window_has_tag("confirm-quit") then
+    if pending_quit_class ~= nil then
+      pending_quit_class = nil
+      pending_quit_token = pending_quit_token + 1
+      hl.exec_cmd("omarchy-shell -q osd close")
+    end
+    hl.exec_cmd("omarchy-quit-app")
+    return
+  end
+
+  local class = window.class or window.initial_class or window.initialClass or ""
+  if pending_quit_class == class then
+    pending_quit_class = nil
+    pending_quit_token = pending_quit_token + 1
+    hl.exec_cmd("omarchy-shell -q osd close")
+    hl.exec_cmd("omarchy-quit-app")
+    return
+  end
+
+  pending_quit_class = class
+  pending_quit_token = pending_quit_token + 1
+  local token = pending_quit_token
+  local label = quit_confirm_label(window)
+
+  -- label is sanitized to safe ASCII chars, so single-quoted JSON is safe.
+  hl.exec_cmd(string.format(
+    "omarchy-shell -q osd show '{\"icon\":\"keyboard\",\"message\":\"Press Super+Q again to quit %s\",\"duration\":\"%d\"}'",
+    label,
+    QUIT_CONFIRM_MS
+  ))
+
+  hl.timer(function()
+    if pending_quit_token == token then
+      pending_quit_class = nil
+      hl.exec_cmd("omarchy-shell -q osd close")
+    end
+  end, { timeout = QUIT_CONFIRM_MS, type = "oneshot" })
+end)
 
 -- Screenshot shortcuts (mac-ish chords). All three open the capture menu for
 -- now; mode-specific binds kept tripping over capture quirks (silent exits
