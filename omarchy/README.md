@@ -30,7 +30,7 @@ are specific to this machine and need review on another computer.
 | `coolercontrol/` | `/etc/coolercontrol/` and `/etc/modules-load.d/nct6775.conf` (manual root restore, `linux-desktop`) | omtower CoolerControl profiles, Modes, UI labels, and `nct6775` module config (no secrets) |
 | `espanso/default.yml` | `~/.config/espanso/config/default.yml` | Wayland/Hyprland keyboard layout override (`us`); matches come from `utils/espanso/{common,private}.yml` |
 | `vicinae/` | `~/.config/vicinae/settings.json`, copy-once `~/.local/share/vicinae/shortcuts/shortcuts.json` | launcher config + `{query}` web-search shortcuts (see below) |
-| `aur.packages` | — | Extra packages `deploy.sh` installs (AUR `vicinae-bin`, `espanso-wayland-bin`, plus optional agent packages from Omarchy's repo; T3 uses Omarchy's AppImage installer); `omarchy-agent-tools-update` reads the same file. T3 Code OpenRouter setup: [utils/t3-code/README.md](../utils/t3-code/README.md) |
+| `aur.packages` | — | Extra packages for `deploy.sh` and `doctor.sh`, including Vicinae, Espanso and optional agent packages. See [T3 Code OpenRouter setup](../utils/t3-code/README.md). |
 | `applications/nixfred.blip.desktop` | `~/.local/share/applications/nixfred.blip.desktop` | Blip Messages launcher for Omarchy and Vicinae; requires the Blip plugin |
 | `applications/iCloud *.desktop`, `applications/icons/` | `~/.local/share/applications/`, `~/.local/share/icons/hicolor/256x256/apps/` | iCloud web app launchers and icons (see below) |
 | `plugins/patches/` | — | local patches for plugin-manager-managed plugins (see below) |
@@ -70,6 +70,12 @@ which retains OBS capture. The separate CertFix Proton runner remains on disk.
 See [OBS setup](docs/OBS-SETUP.md) for the current launch paths.
 
 ## Maintenance and backups
+
+`aiup` (`omarchy-agent-tools-update`) updates installed Claude, Codex, OpenCode,
+Cursor, Antigravity CLI and Pi packages. Use `aiup --dry-run` to preview them.
+It checks a temporary copy of the package databases and stops if an update
+needs another package. T3 Code updates itself. Use `omarchy update` separately
+for a full system update.
 
 From the repository root:
 

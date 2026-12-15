@@ -1,31 +1,47 @@
 #!/usr/bin/env bash
-# Update AI dev agent tools on demand (CLI, desktop, and AUR list in
-# omarchy/aur.packages). Omarchy 4.6 ships claude-code, openai-codex, opencode,
-# and the desktop agent apps in its own pacman repo, so `omarchy update` keeps
-# them and AUR packages current safely with a snapshot. Run in a terminal.
+# Update only installed coding agents and their desktop apps from Omarchy.
 set -euo pipefail
 
-DOTFILES="${HOME}/dotfiles"
-LIST="${DOTFILES}/scripts/list-aur-packages.sh"
-if [ ! -x "$LIST" ]; then
-  LIST="$(CDPATH='' cd -- "$(dirname "$(readlink -f "$0")")/../.." && pwd)/scripts/list-aur-packages.sh"
-fi
-if [ ! -x "$LIST" ]; then
-  echo "omarchy-agent-tools-update: cannot find scripts/list-aur-packages.sh" >&2
-  exit 1
+if (( $# > 1 )) || [[ $# == 1 && $1 != --dry-run ]]; then
+  echo "Usage: aiup [--dry-run]" >&2
+  exit 2
 fi
 
-for agent in claude codex opencode; do
-  if ! omarchy install ai cli --check "$agent" >/dev/null 2>&1; then
-    omarchy install ai cli "$agent"
+# Check fresh versions without refreshing the system's pacman databases.
+db=$(mktemp -d)
+trap 'rm -rf "$db"' EXIT
+updates=$(CHECKUPDATES_DB="$db" checkupdates --nocolor) || {
+  status=$?
+  (( status == 2 )) || exit "$status" # checkupdates returns 2 when current
+}
+
+declare -A versions=()
+while read -r name old arrow new; do
+  case "$name" in
+    claude-code|claude-desktop|openai-codex|openai-codex-desktop|opencode|cursor-bin|cursor-cli|antigravity-cli|pi-coding-agent)
+      versions[$name]=$new
+      echo "$name $old $arrow $new"
+      ;;
+  esac
+done <<< "$updates"
+
+if (( ${#versions[@]} == 0 )); then
+  echo "AI tools are up to date."
+  exit 0
+fi
+
+# Ask pacman for remote package URLs, even when a file is already cached.
+# Stop if resolving the transaction would bring in other packages.
+plan=$(pacman -Sp --dbpath "$db" --cachedir "$db" --print-format '%r %n %v %l' -- "${!versions[@]}")
+urls=()
+while read -r repo name version url; do
+  if [[ $repo != omarchy || $url != https://* || ${versions[$name]:-} != "$version" ]]; then
+    echo "aiup: unexpected package in update plan: $repo/$name $version. No changes made." >&2
+    exit 1
   fi
-done
+  urls+=("$url")
+done <<< "$plan"
 
-mapfile -t pkgs < <("$LIST")
-if ((${#pkgs[@]} == 0)); then
-  echo "omarchy-agent-tools-update: omarchy/aur.packages is empty" >&2
-  exit 1
+if [[ ${1:-} != --dry-run ]]; then
+  sudo pacman -U --needed -- "${urls[@]}"
 fi
-
-omarchy pkg aur add "${pkgs[@]}"
-exec omarchy update

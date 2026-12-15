@@ -3,8 +3,7 @@
 # resolves both). One package per line: `name [arch...]`. Listing architectures
 # limits the package to those `uname -m` values; no architectures means every
 # machine. Blank lines and # comments (full-line or trailing) are ignored.
-# omarchy-agent-tools-update and doctor.sh read the same list (via
-# scripts/list-aur-packages.sh), so all three skip the same packages.
+# deploy.sh and doctor.sh both filter this list via scripts/list-aur-packages.sh.
 
 # x86_64-only PKGBUILD; the aarch64 MacBook runs a user-local Vicinae build
 vicinae-bin           x86_64
