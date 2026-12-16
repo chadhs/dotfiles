@@ -43,7 +43,12 @@ if [[ $(uname) = "Darwin" ]]; then
 elif [[ $(uname) = "Linux" ]]; then
   ## linux (omarchy/arch): set OMARCHY_PATH + append mise shims and ~/.local/bin
   # POSIX-safe shared env sourced by omarchy's own bash/zsh/system entrypoints
-  [[ -r /usr/share/omarchy/default/bash/env-bootstrap ]] && source /usr/share/omarchy/default/bash/env-bootstrap
+  if [[ -r /usr/share/omarchy/default/bash/env-bootstrap ]]; then
+    source /usr/share/omarchy/default/bash/env-bootstrap
+    if [[ -x "$HOME/.local/bin/omarchy-agent-tools-update" ]]; then
+      alias aiup='omarchy-agent-tools-update'
+    fi
+  fi
 fi
 
 umask 0002 # grant write permsion to group
