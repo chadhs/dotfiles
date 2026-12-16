@@ -1,3 +1,6 @@
 # Espanso configuration for Omarchy (Hyprland / Wayland)
 keyboard_layout:
   layout: us
+
+# Keep Super+Alt+Space from opening Espanso's search window with the Omarchy menu.
+search_shortcut: off
