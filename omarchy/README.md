@@ -24,7 +24,7 @@ are specific to this machine and need review on another computer.
 | `extensions/omarchy-menu.jsonc` | `~/.config/omarchy/extensions/omarchy-menu.jsonc` | Omarchy menu extensions (`Appearance -> Custom Background`, `Install -> Style -> Custom Background`) |
 | `ghostty/config` | `~/.config/ghostty/config` | linux terminal config (fork of omarchy's, with local font-size/padding tweaks; mac ghostty stays `utils/ghostty/config`) |
 | `env/90-shell.conf` | `~/.config/environment.d/90-dotfiles-shell.conf` | session `SHELL` mirror (ghostty launches `$SHELL`; guards against systemd user-manager staleness after chsh) |
-| `bin/` | `~/.local/bin/` | `omarchy-moom`, `omarchy-quit-app`, `omarchy-agent-tools-update`, `omarchy-window-raise-front`, `focus-new-windows`, `espanso-eac-guard`, `trackpad-check`, `omarchy-scheduled-theme`, `omarchy-theme-toggle`, `omarchy-custom-bg` |
+| `bin/` | `~/.local/bin/` | `omarchy-moom`, `omarchy-quit-app`, `omarchy-quit-all-apps`, `omarchy-agent-tools-update`, `omarchy-window-raise-front`, `focus-new-windows`, `espanso-eac-guard`, `trackpad-check`, `omarchy-scheduled-theme`, `omarchy-theme-toggle`, `omarchy-custom-bg` |
 | `bin/folio` | `~/.local/bin/folio` | Files and Super+Shift+F open `~/Downloads` when it exists. Explicit paths and commands pass through to `/usr/bin/folio` unchanged. |
 | `systemd/user/` | `~/.config/systemd/user/` | dotfiles-shipped user units (`focus-new-windows.service`, `espanso.service`, `espanso-eac-guard.service`, `openrgb-profile.service` on `linux-desktop`, `omarchy-scheduled-theme.{service,timer}`), enabled by `deploy.sh`; theme service is static and its timer is opt-in |
 | `openrgb/profiles/default.json` | `~/.config/OpenRGB/profiles/default.json` (copy-once, `linux-desktop`) | omtower static `#0000FF` lighting profile for ASUS Aura hub and `ENE DRAM` |
@@ -444,6 +444,11 @@ home-directory file search or `{query}` web searches, so SUPER+SPACE opens
 [Vicinae](https://docs.vicinae.com/) instead. SUPER+ALT+SPACE is the full
 Omarchy menu (including Appearance and Trigger), replacing 4.5's Apps-grid shortcut. SUPER+ESCAPE, the bar menu button,
 and the clipboard overlays stay stock.
+
+Search for **Quit All Apps** in Vicinae or run `omarchy-quit-all-apps`.
+The confirmation menu defaults to **Cancel**. Choose **Quit All Apps** to
+ask windows on every workspace to close and return to workspace 1 on the
+focused monitor. Apps can still prompt to save or keep running in the tray.
 
 `vicinae-bin` is in [`aur.packages`](aur.packages). `sh deploy.sh` installs
 it with the other AUR apps (yay will prompt for sudo), links the settings,

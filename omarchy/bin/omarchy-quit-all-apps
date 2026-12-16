@@ -1,0 +1,19 @@
+#!/bin/bash
+# @vicinae.schemaVersion 1
+# @vicinae.title Quit All Apps
+# @vicinae.mode silent
+# @vicinae.keywords ["quit all","close all","close windows"]
+# @vicinae.description "Ask all app windows on every workspace to close after confirmation."
+set -euo pipefail
+
+# Keep Cancel first so a repeated Enter cannot close every window.
+choice=$(omarchy menu select "Close all windows on every workspace" \
+  "Cancel" "Quit All Apps" -- --width 480) || {
+  status=$?
+  (( status == 1 )) && exit 0  # Esc
+  exit "$status"
+}
+
+if [[ $choice == "Quit All Apps" ]]; then
+  exec omarchy hyprland window close all
+fi
