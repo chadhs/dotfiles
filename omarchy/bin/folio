@@ -1,0 +1,7 @@
+#!/bin/sh
+# Open Files in Downloads unless the caller supplied a path or command.
+if [ "$#" -eq 0 ] && [ -d "$HOME/Downloads" ]; then
+    set -- "$HOME/Downloads"
+fi
+
+exec /usr/bin/folio "$@"
