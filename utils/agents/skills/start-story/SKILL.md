@@ -39,7 +39,10 @@ After creating the worktree, if `codegraph` is installed and the worktree has no
 
 ## Commits and PRs
 
-1. When implementing a story, stage and commit its changes on the story branch without a separate prompt. Keep unrelated edits out of the commit.
-2. When the task calls for a PR/MR, push the branch and open the PR/MR without asking again. Default to a draft. Follow the repository's publishing and merge rules.
-3. Write the PR/MR body with the unslop skill, then create it with git-host-auth (correct CLI and direnv).
-4. git-host-auth opens the PR/MR in the default browser after create.
+When implementing a story, stage and commit its changes on the story branch without a separate prompt. Keep unrelated edits out of the commit.
+
+The following steps apply only when the task calls for publishing a PR/MR. Follow the repository's publishing and merge rules and proceed without asking again.
+
+1. Use the [finish-story description checklist](../finish-story/SKILL.md#pr-and-mr-descriptions) to prepare the title, body and relevant screenshots.
+2. Push the branch and create the PR/MR with `git-host-auth`. Default to a draft.
+3. `git-host-auth` opens the PR/MR in the default browser. Check the rendered description and screenshots as the checklist directs.

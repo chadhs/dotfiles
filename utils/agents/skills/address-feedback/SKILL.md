@@ -34,8 +34,9 @@ Do not agree reflexively with incorrect feedback, and do not dismiss valid point
 ## 3. Implement, verify, and push
 
 1. Apply all accepted code changes and add or update tests when behavior changes or a bug is fixed.
-2. Run the relevant tests, linter, or typecheck for the touched code and confirm they pass.
+2. Run the relevant tests, linter, or typecheck for the touched code and confirm they pass. Smoke-test the affected behavior locally and refresh the evidence before pushing.
 3. Commit and push the changes to the PR or MR branch before replying to threads so reviewers can inspect the commits.
+4. After pushing changes or addressing description feedback, follow the [finish-story description checklist](../finish-story/SKILL.md#pr-and-mr-descriptions). Refresh the live description and affected screenshots, then verify the rendered result before requesting re-review.
 
 ## 4. Reply and resolve
 
