@@ -4,3 +4,6 @@ keyboard_layout:
 
 # Keep Super+Alt+Space from opening Espanso's search window with the Omarchy menu.
 search_shortcut: off
+
+# Keep restarts quiet when the KVM reconnects a keyboard.
+show_notifications: false
