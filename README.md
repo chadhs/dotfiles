@@ -49,6 +49,7 @@ the `Brewfile` lives at the **repo root** (not under `scripts/`). that matches H
 
 ### setting up an omarchy/arch machine
 assumes [omarchy](https://omarchy.org) is already installed. the deploy step covers packages the omarchy image doesn't include, links the shared configs, and offers to switch the login shell to zsh.
+run it from the desktop session so it can install [Omapop](omarchy/README.md#omapop) for text selections on a fresh setup. the popup skips Fortnite by default.
 
 ```sh
 git clone https://github.com/chadhs/dotfiles.git ~/dotfiles

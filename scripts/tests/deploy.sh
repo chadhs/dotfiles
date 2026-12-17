@@ -14,8 +14,13 @@ mkdir -p "$bin" "$fixture/scripts" "$fixture/shells" "$fixture/utils/git-hooks" 
 cp "$root/deploy.sh" "$fixture/"
 cp "$root/scripts/profile.sh" "$root/scripts/list-aur-packages.sh" "$fixture/scripts/"
 cp -R "$root/utils/virtualenvwrapper-zsh-hooks" "$fixture/utils/"
+cp "$root/omarchy/shell.json" "$fixture/omarchy/"
+stock="$tmp/omarchy/config/omarchy/shell.json"
+mkdir -p "${stock%/*}"
+echo '{"version":1,"bar":{"layout":{"right":[{"id":"omarchy.tray"}]}}}' > "$stock"
 # Only use known home-relative targets. Never deploy absolute manifest paths in tests.
 awk -F'|' '$3 == ".config/git/hooks" || $3 == ".zshrc" || $3 == ".user-env" ||
+           $3 == ".config/omarchy/shell.json" ||
            $3 == ".virtualenvs/postactivate" || $3 == ".virtualenvs/postdeactivate"' \
   "$root/scripts/links.conf" > "$fixture/scripts/links.conf"
 echo 'repo shell' > "$fixture/shells/zshrc"
@@ -24,7 +29,7 @@ echo 'test-package' > "$fixture/omarchy/aur.packages"
 echo ':' > "$fixture/scripts/omarchy-retire-usage.sh"
 
 # Use an allowlist so a missing stub cannot fall through to a live system command.
-for tool in awk basename cat chmod cp cut date dirname grep mkdir mktemp readlink rm rmdir sh touch; do
+for tool in awk basename cat chmod cmp cp cut date dirname grep mkdir mktemp readlink rm rmdir sh touch; do
   ln -s "$(PATH=/usr/bin:/bin command -v "$tool")" "$bin/$tool"
 done
 cat > "$bin/stub" <<'STUB'
@@ -54,6 +59,13 @@ case "$command_name" in
       'install ai t3-code '*) inject_failure t3 ;;
       'install ai cli --check claude') [ "$FAILURE" != cli ] ;;
       'install ai cli claude') inject_failure cli ;;
+      'shell shell reloadConfig') inject_failure reload; echo ok ;;
+      'plugin add '*)
+        echo "$*" >> "$HOME/omapop"
+        inject_failure plugin
+        mkdir -p "$HOME/.config/omarchy/plugins/io.github.jondkinney.omapop"
+        ;;
+      'plugin '*|'bar '*) echo "$*" >> "$HOME/omapop"; inject_failure bar ;;
     esac
     ;;
   mv|ln)
@@ -121,6 +133,7 @@ run_deploy() {
   if [ "$#" -gt 0 ]; then shift; fi
   result=success
   env -i HOME="$home" TMPDIR="$tmp" PATH="$bin" OS="$os" HOST_OS="$(uname)" DOTFILES_PROFILE=desktop \
+    OMARCHY_PATH="$tmp/omarchy" DOTFILES_LINKS_ONLY="${links_only:-0}" \
     FAILURE="$failure" sh "$repo/deploy.sh" "$@" </dev/null > "$home/log" 2>&1 || result=failure
   if [ -n "$failure" ] && [ ! -f "$home/failure-injected" ]; then
     fail "did not exercise $failure failure"
@@ -201,8 +214,58 @@ check_original "$1"
 existing_hooks Linux preview fresh
 run_deploy success '' --dry-run
 check_original "$hooks/pre-commit"
-for target in external-call backup-attempted .oh-my-zsh .zshrc .user-env .ssh .agents; do
+for target in external-call backup-attempted .oh-my-zsh .zshrc .user-env .ssh .agents .config/omarchy; do
   [ ! -e "$home/$target" ] && [ ! -L "$home/$target" ] || fail "dry run created $target"
+done
+
+add='plugin add https://github.com/jondkinney/omapop.git --yes --enable'
+exclude='bar set io.github.jondkinney.omapop excludedApps Fortnite*'
+new_home Linux template
+links_only=1 run_deploy success
+[ ! -e "$home/omapop" ] || fail "links-only installed a plugin"
+live="$home/.config/omarchy/shell.json"
+grep -Fq '"id": "io.github.jondkinney.omapop"' "$live" || fail "missing Omapop widget"
+grep -Fq '"excludedApps": "Fortnite*"' "$live" || fail "missing Fortnite exclusion"
+run_deploy success
+run_deploy success
+[ "$(cat "$home/omapop")" = "$add" ] || fail "expected one Omapop install for the template"
+
+# New Omarchy accounts can already have a stock shell.json from /etc/skel.
+new_home Linux stock
+mkdir -p "$home/.config/omarchy"
+cp "$stock" "$home/.config/omarchy/shell.json"
+run_deploy success
+[ "$(cat "$home/omapop")" = "$(printf '%s\n' "$add" "$exclude")" ] || fail "incorrect stock Omapop setup"
+
+for setup in custom symlink disabled; do
+  new_home Linux "$setup"
+  mkdir -p "$home/.config/omarchy"
+  live="$home/.config/omarchy/shell.json"
+  case "$setup" in
+    custom) echo '{"version":1,"plugins":[]}' > "$live" ;;
+    symlink) ln -s "$stock" "$live" ;;
+    disabled)
+      cp "$stock" "$live"
+      mkdir -p "$home/.config/omarchy/plugins/io.github.jondkinney.omapop"
+      ;;
+  esac
+  cp "$live" "$home/before"
+  run_deploy success
+  cmp -s "$live" "$home/before" || fail "changed existing shell settings"
+  [ ! -e "$home/omapop" ] || fail "modified existing Omapop preferences"
+done
+
+new_home Linux bar
+mkdir -p "$home/.config/omarchy"
+cp "$stock" "$home/.config/omarchy/shell.json"
+run_deploy success bar
+grep -Fq 'Fortnite*' "$home/log" || fail "missing Fortnite exclusion warning"
+
+for failure in reload plugin; do
+  new_home Linux "$failure"
+  run_deploy success "$failure"
+  grep -qi 'warning' "$home/log" || fail "missing Omapop warning"
+  [ ! -d "$home/.config/omarchy/plugins/io.github.jondkinney.omapop" ] || fail "unexpected plugin install"
 done
 
 new_home Darwin installer fresh

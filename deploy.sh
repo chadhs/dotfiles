@@ -411,10 +411,37 @@ symlink_configs(){
   ## manifest-driven links/copies
   process_links apply
   if [ "$system_os" = "arch" ]; then
+    if [ "${DOTFILES_LINKS_ONLY:-0}" != 1 ]; then seed_omapop; fi
     python3 "${DOTFILES_ROOT}/scripts/ensure-omarchy-workspaces.py"
     sh "${DOTFILES_ROOT}/scripts/omarchy-retire-usage.sh"
     seed_vicinae_shortcuts
     enable_user_units
+  fi
+}
+
+# New accounts can already have Omarchy's stock shell.json from /etc/skel.
+# Respect custom layouts and existing installs, including disabled ones.
+seed_omapop(){
+  omapop_id=io.github.jondkinney.omapop
+  plugin_dir="$HOME/.config/omarchy/plugins/$omapop_id"
+  shell_file="$HOME/.config/omarchy/shell.json"
+  if [ -e "$plugin_dir" ] || [ -L "$plugin_dir" ] || [ -L "$shell_file" ]; then
+    return 0
+  fi
+  stock_shell=0
+  if ! cmp -s "$shell_file" "$DOTFILES_ROOT/omarchy/shell.json"; then
+    cmp -s "$shell_file" "${OMARCHY_PATH:-/usr/share/omarchy}/config/omarchy/shell.json" || return 0
+    stock_shell=1
+  fi
+
+  # Let the running shell pick up a freshly copied layout before it saves changes.
+  if ! omarchy shell shell reloadConfig >/dev/null; then
+    warn "Omapop needs a running Omarchy shell. Rerun deploy.sh from the desktop."
+  elif ! omarchy plugin add https://github.com/jondkinney/omapop.git --yes --enable; then
+    warn "Omapop setup failed. See omarchy/README.md#omapop to finish setup."
+  elif [ "$stock_shell" = 1 ]; then
+    omarchy bar set "$omapop_id" excludedApps 'Fortnite*' ||
+      warn "Omapop is enabled. Add Fortnite* to its excluded apps."
   fi
 }
 

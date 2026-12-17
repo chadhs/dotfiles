@@ -19,7 +19,7 @@ are specific to this machine and need review on another computer.
 | `hypr/monitors.lua` | `~/.config/hypr/monitors.lua` | 1.6 scale (omarchy default is `"auto"`) plus per-output `icc =` paths. Profiles: [docs/display-profiles.md](docs/display-profiles.md) |
 | `hypr/workspaces.lua` | `~/.config/hypr/workspaces.lua` | five persistent workspaces per display using 4.5 monitor blocks |
 | `hypr/laptop/*.lua` | `~/.config/hypr/{bindings,input,monitors,workspaces}.lua` | laptop profile (MacBook) versions of the four files above; see "Machine profiles" |
-| `shell.json` | `~/.config/omarchy/shell.json` (copy-once) | starting template: opaque bar, widget layout, switchboard/switcharoo plugin entries; each machine's live copy wins (see below) |
+| `shell.json` | `~/.config/omarchy/shell.json` (copy-once) | Starting layout with an opaque bar, [Omapop](#omapop), Switchboard and Switcharoo. Each machine keeps its own settings. |
 | `moom.conf` | `~/.config/omarchy/moom.conf` | `MOOM_MODE=planA` |
 | `extensions/omarchy-menu.jsonc` | `~/.config/omarchy/extensions/omarchy-menu.jsonc` | Omarchy menu extensions (`Appearance -> Custom Background`, `Install -> Style -> Custom Background`) |
 | `ghostty/config` | `~/.config/ghostty/config` | linux terminal config (fork of omarchy's, with local font-size/padding tweaks; mac ghostty stays `utils/ghostty/config`) |
@@ -112,6 +112,29 @@ only where no `shell.json` exists, and from then on each machine's live file
 wins. Make a change on each machine that should have it, and update the repo
 template only when new machines should start with it. Doctor reports drift as
 INFO.
+
+## Omapop
+
+On a new Omarchy desktop or laptop, run `sh deploy.sh` from the desktop session.
+Full deployment installs and enables [Omapop](https://github.com/jondkinney/omapop)
+when the shell configuration matches the stock Omarchy file or this repo's
+template exactly. It skips customized layouts and existing Omapop installs,
+including disabled ones. Links-only mode skips the download.
+
+Select text to open the action bar. In terminals, hold Shift while selecting.
+The default `Fortnite*` exclusion hides the popup in windows whose class starts
+with `Fortnite`. Omapop continues to run in the background.
+
+To finish an interrupted install or opt in on a customized machine, run
+the following from the desktop session. If you already have exclusions, add
+`Fortnite*` in Omapop's settings instead of replacing the list with the last command.
+
+```sh
+id=io.github.jondkinney.omapop
+test -d "$HOME/.config/omarchy/plugins/$id" || omarchy plugin add https://github.com/jondkinney/omapop.git
+omarchy plugin enable "$id"
+omarchy bar set "$id" excludedApps 'Fortnite*'
+```
 
 ## Diagnose crashes in T3 Code
 

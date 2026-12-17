@@ -28,6 +28,10 @@
           "id": "omarchy.tray"
         },
         {
+          "id": "io.github.jondkinney.omapop",
+          "excludedApps": "Fortnite*"
+        },
+        {
           "id": "omarchy.keyboard-layout"
         },
         {
