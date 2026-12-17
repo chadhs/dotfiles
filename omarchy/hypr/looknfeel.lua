@@ -33,6 +33,22 @@ o.window("^(chatgpt)$", { float = true })
 o.window("^(chatgpt)$", { center = true })
 o.window("^(chatgpt)$", { size = { "(monitor_w*0.75)", "(monitor_h*0.85)" } })
 
+-- Apply after Omarchy adds floating titlebars and workspace opacity rules.
+-- Espanso's Wayland helper must receive focus to read the modifier keys.
+hl.on("config.reloaded", function()
+  o.window("^Espanso\\.SyncTool$", {
+    float = true,
+    size = { 256, 256 },
+    -- At zero opacity Hyprland marks it invisible, which can prevent refocus.
+    opacity = "0.001 override 0.001 override",
+    tag = "-omarchy-titlebar",
+    border_size = 0,
+    no_shadow = true,
+    no_blur = true,
+    no_anim = true,
+  })
+end)
+
 -- Multi-tab apps: SUPER+W closes a tab, not the whole window (mac Cmd+W);
 -- see the SUPER+W bind in bindings.lua. The chromium family arrives free via
 -- omarchy's upstream tag (default/hypr/apps/browser.lua), which upstream

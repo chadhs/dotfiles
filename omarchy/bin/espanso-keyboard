@@ -1,0 +1,22 @@
+#!/usr/bin/bash
+# Espanso 2.4.1 enumerates Wayland input devices only at worker startup.
+# A keyboard can create several links. Wait for half a second of quiet.
+settle_keyboard_links() {
+  while IFS= read -r -t 0.5 _; do :; done
+}
+
+inotifywait -mq -e create,moved_to --include='-event-kbd$' --format '%f' /dev/input/by-id |
+  while IFS= read -r device; do
+    # The Compx mouse receiver exposes its thumb buttons as a keyboard.
+    [[ $device == usb-Compx_2.4G_Wireless_Receiver-if01-event-kbd ]] && continue
+
+    # The sync window needs focus. Group any further switches before unlock.
+    settle_keyboard_links
+    while omarchy hyprland session locked; do
+      sleep 2
+      settle_keyboard_links
+    done
+
+    # Respect manual stops and the game guard, including a pending stop job.
+    systemctl --user --job-mode=fail try-restart espanso.service
+  done

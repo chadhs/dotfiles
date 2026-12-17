@@ -15,7 +15,7 @@ are specific to this machine and need review on another computer.
 | --- | --- | --- |
 | `hypr/bindings.lua` | `~/.config/hypr/bindings.lua` | mac-style text nav, Moom chords, switcher wiring, Vicinae on SUPER+SPACE |
 | `hypr/input.lua` | `~/.config/hypr/input.lua` | no tap-to-click, natural scroll, per-device list |
-| `hypr/looknfeel.lua` | `~/.config/hypr/looknfeel.lua` | rounding/border tweaks + float-on-top window rules (see "focus on open" below) |
+| `hypr/looknfeel.lua` | `~/.config/hypr/looknfeel.lua` | rounding, borders, float-on-top rules and the [Espanso sync window](#espanso-and-the-desktop-kvm) |
 | `hypr/monitors.lua` | `~/.config/hypr/monitors.lua` | 1.6 scale (omarchy default is `"auto"`) plus per-output `icc =` paths. Profiles: [docs/display-profiles.md](docs/display-profiles.md) |
 | `hypr/workspaces.lua` | `~/.config/hypr/workspaces.lua` | five persistent workspaces per display using 4.5 monitor blocks |
 | `hypr/laptop/*.lua` | `~/.config/hypr/{bindings,input,monitors,workspaces}.lua` | laptop profile (MacBook) versions of the four files above; see "Machine profiles" |
@@ -28,7 +28,7 @@ are specific to this machine and need review on another computer.
 | `bin/folio` | `~/.local/bin/folio` | Files and Super+Shift+F open `~/Downloads` when it exists. Explicit paths and commands pass through to `/usr/bin/folio` unchanged. |
 | [bin/omarchy-agent-crash](bin/omarchy-agent-crash) | `~/.local/bin/omarchy-agent-crash` | [Diagnose crashes in T3 Code](#diagnose-crashes-in-t3-code) |
 | [crash-t3/omarchy-agent](crash-t3/omarchy-agent) | `~/.config/omarchy/crash-t3/omarchy-agent` | Private helper that captures Omarchy's crash prompt. Keep it off the global `PATH`. |
-| `systemd/user/` | `~/.config/systemd/user/` | dotfiles-shipped user units (`focus-new-windows.service`, `espanso.service`, `espanso-eac-guard.service`, `openrgb-profile.service` on `linux-desktop`, `omarchy-scheduled-theme.{service,timer}`), enabled by `deploy.sh`; theme service is static and its timer is opt-in |
+| `systemd/user/` | `~/.config/systemd/user/` | `deploy.sh` enables `focus-new-windows.service`, `espanso.service` and `espanso-eac-guard.service`. The desktop also gets `espanso-keyboard.service` and `openrgb-profile.service`. The scheduled theme timer is opt-in. |
 | `openrgb/profiles/default.json` | `~/.config/OpenRGB/profiles/default.json` (copy-once, `linux-desktop`) | omtower static `#0000FF` lighting profile for ASUS Aura hub and `ENE DRAM` |
 | `coolercontrol/` | `/etc/coolercontrol/` and `/etc/modules-load.d/nct6775.conf` (manual root restore, `linux-desktop`) | omtower CoolerControl profiles, Modes, UI labels, and `nct6775` module config (no secrets) |
 | `espanso/default.yml` | `~/.config/espanso/config/default.yml` | Wayland/Hyprland keyboard layout override (`us`); matches come from `utils/espanso/{common,private}.yml` |
@@ -689,6 +689,38 @@ any custom kernel module.
   crashes against Arch's `libwx_gtk3u_core-3.2`, while the headless daemon and
   Wayland text expansion work cleanly. Switch to `espanso-wayland` compiled
   from source if you ever want Espanso's built-in search bar or forms GUI.
+
+### Espanso and the desktop KVM
+
+Espanso 2.4.1 on Wayland can [lose a keyboard after USB reconnect](https://github.com/espanso/espanso/issues/2848).
+On the desktop, `deploy.sh` links [the watcher](bin/espanso-keyboard) and
+enables [its user service](systemd/user/espanso-keyboard.service). Omarchy
+supplies `inotifywait` through `inotify-tools`.
+
+The watcher groups new `/dev/input/by-id/*-event-kbd` links, waits for
+unlock and restarts Espanso once if it was running. The Compx receiver
+reports the mouse thumb buttons as a keyboard, so the watcher skips that
+exact link. If the receiver changes, check `ls -l /dev/input/by-id/*-event-kbd`
+before updating the exclusion.
+
+The [Hyprland rule](hypr/looknfeel.lua) keeps `Espanso.SyncTool` floating
+at 0.1% opacity to prevent the [rainbow flash](https://github.com/espanso/espanso/issues/2901).
+It still needs keyboard focus to finish checking modifier keys. Apply the
+rule after Omarchy sets title bars and opacity. Blocking focus can leave
+text expansion waiting indefinitely.
+
+To verify, follow the log while switching away and back. Expect one restart
+when the Ferris reconnects and none for the Compx receiver alone. Confirm
+that a snippet expands in a text editor and the window layout stays put.
+
+```sh
+journalctl --user -f -u espanso-keyboard.service -u espanso.service
+```
+
+After an Espanso upgrade, test keyboard reconnects with the watcher stopped
+(`systemctl --user stop espanso-keyboard.service`). Start it again if needed.
+Retire the window rule separately once restarting Espanso no longer flashes
+without the rule.
 
 ### Automatic pause during Easy Anti-Cheat games
 

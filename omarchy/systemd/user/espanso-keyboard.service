@@ -1,0 +1,16 @@
+[Unit]
+Description=Reconnect Espanso when a USB keyboard appears
+PartOf=graphical-session.target
+After=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+ConditionPathExists=/usr/bin/espanso
+ConditionPathExists=/usr/bin/inotifywait
+
+[Service]
+ExecStart=%h/.local/bin/espanso-keyboard
+# A removed input directory can close the event stream even on a clean exit.
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
