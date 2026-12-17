@@ -26,6 +26,8 @@ are specific to this machine and need review on another computer.
 | `env/90-shell.conf` | `~/.config/environment.d/90-dotfiles-shell.conf` | session `SHELL` mirror (ghostty launches `$SHELL`; guards against systemd user-manager staleness after chsh) |
 | `bin/` | `~/.local/bin/` | `omarchy-moom`, `omarchy-quit-app`, `omarchy-quit-all-apps`, `omarchy-agent-tools-update`, `omarchy-window-raise-front`, `focus-new-windows`, `espanso-eac-guard`, `trackpad-check`, `omarchy-scheduled-theme`, `omarchy-theme-toggle`, `omarchy-custom-bg` |
 | `bin/folio` | `~/.local/bin/folio` | Files and Super+Shift+F open `~/Downloads` when it exists. Explicit paths and commands pass through to `/usr/bin/folio` unchanged. |
+| [bin/omarchy-agent-crash](bin/omarchy-agent-crash) | `~/.local/bin/omarchy-agent-crash` | [Diagnose crashes in T3 Code](#diagnose-crashes-in-t3-code) |
+| [crash-t3/omarchy-agent](crash-t3/omarchy-agent) | `~/.config/omarchy/crash-t3/omarchy-agent` | Private helper that captures Omarchy's crash prompt. Keep it off the global `PATH`. |
 | `systemd/user/` | `~/.config/systemd/user/` | dotfiles-shipped user units (`focus-new-windows.service`, `espanso.service`, `espanso-eac-guard.service`, `openrgb-profile.service` on `linux-desktop`, `omarchy-scheduled-theme.{service,timer}`), enabled by `deploy.sh`; theme service is static and its timer is opt-in |
 | `openrgb/profiles/default.json` | `~/.config/OpenRGB/profiles/default.json` (copy-once, `linux-desktop`) | omtower static `#0000FF` lighting profile for ASUS Aura hub and `ENE DRAM` |
 | `coolercontrol/` | `/etc/coolercontrol/` and `/etc/modules-load.d/nct6775.conf` (manual root restore, `linux-desktop`) | omtower CoolerControl profiles, Modes, UI labels, and `nct6775` module config (no secrets) |
@@ -110,6 +112,43 @@ only where no `shell.json` exists, and from then on each machine's live file
 wins. Make a change on each machine that should have it, and update the repo
 template only when new machines should start with it. Doctor reports drift as
 INFO.
+
+## Diagnose crashes in T3 Code
+
+Click **Diagnose with AI** on a **Process crashed** notification to start a
+new **Work** thread with Antigravity's **Gemini 4 Neon** (`gemini-4-neon`).
+Each click submits Omarchy's crash details and diagnosis instructions. To
+try a previous crash, press **Super+Shift+Alt+Comma** to replay the six most
+recent notifications, then click the crash card.
+
+On a new machine, run `sh deploy.sh`, open T3 Code, add `~/Work` as a project
+and sign in to Antigravity. Keep crash capture enabled and an agent selected
+in Omarchy. The watcher skips crashes when `omarchy default agent` is empty.
+Other Omarchy actions keep using that default.
+
+The notification runs through a Bash login shell. Check which launcher it
+finds without starting a diagnosis. The path should end in
+`dotfiles/omarchy/bin/omarchy-agent-crash`.
+
+```sh
+env PATH=/usr/bin:/bin bash -lc 'readlink -f "$(command -v omarchy-agent-crash)"'
+```
+
+If it finds `/usr/bin/omarchy-agent-crash`, add these lines at the end of
+`~/.bash_profile` and repeat the check. This selects only the crash launcher.
+
+```bash
+if [[ -x "$HOME/.local/bin/omarchy-agent-crash" ]]; then
+  hash -p "$HOME/.local/bin/omarchy-agent-crash" omarchy-agent-crash
+fi
+```
+
+The launcher temporarily puts the private helper first on `PATH` while
+`/usr/bin/omarchy-agent-crash` builds the prompt. If an Omarchy update breaks
+the handoff, check that the packaged script still calls
+`omarchy-agent --pick --prompt`. To use the default agent for a single
+diagnosis, run `/usr/bin/omarchy-agent-crash <pid>` with a PID from
+`coredumpctl list`.
 
 ## Temporary T3 Code composer fix
 

@@ -1,0 +1,6 @@
+#!/bin/bash
+# Only on PATH while the packaged omarchy-agent-crash builds its prompt.
+set -eu
+if [[ ${1:-} == --pick ]]; then shift; fi
+[[ $# == 2 && $1 == --prompt && -n $2 ]] || exit 1
+printf '%s\n' "$2"

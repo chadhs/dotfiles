@@ -27,6 +27,9 @@ T3 Code installs and manages its Antigravity ACP runtime. A standalone
 Antigravity CLI is optional. On macOS and Omarchy, `deploy.sh` syncs skills
 to `~/.gemini/config/skills`, which T3 links into its Antigravity provider profile.
 
+Omarchy's [crash notifications](../../omarchy/README.md#diagnose-crashes-in-t3-code)
+open a new Gemini 4 Neon thread in the `~/Work` project when clicked.
+
 Themes live in this folder. The OpenRouter key stays in OpenCode's auth
 store (and optionally T3 env vars), never in this repo or `links.conf`.
 

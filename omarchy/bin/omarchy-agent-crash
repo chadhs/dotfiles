@@ -1,0 +1,47 @@
+#!/bin/bash
+# Omarchy's crash notification invokes this name through a login shell.
+set -euo pipefail
+
+project="$HOME/Work"
+adapter="$HOME/.config/omarchy/crash-t3"
+
+fail() {
+  printf '%s\n' "$1" >&2
+  omarchy-notification-send -u critical "Omarchy crash diagnosis" "$1"
+  exit 1
+}
+
+# Keep Omarchy's PID validation, timestamp lookup and installed skill path.
+# The private omarchy-agent only returns the prompt to this script.
+[[ -x $adapter/omarchy-agent ]] || fail "The T3 crash prompt adapter is missing."
+if ! prompt=$(PATH="$adapter:$PATH" /usr/bin/omarchy-agent-crash "$@") || [[ -z $prompt ]]; then
+  fail "Omarchy could not prepare the crash details."
+fi
+
+# The desktop app hosts the local server. Only retry the read-only check,
+# never the submission, so a slow response cannot create two diagnoses.
+ready() {
+  t3 thread list --project "$project" --json >/dev/null 2>&1
+}
+command -v t3 >/dev/null || fail "The T3 Code command is missing. Open T3 Code and try again."
+if ! ready; then
+  gtk-launch t3code || fail "Could not launch T3 Code."
+  until ready; do
+    (( SECONDS < 30 )) || fail "T3 Code could not reach the Work project. Check the app and try again."
+    sleep 1
+  done
+fi
+
+if ! environment=$(<"${T3CODE_HOME:-$HOME/.t3}/userdata/environment-id") ||
+   [[ ! $environment =~ ^[A-Za-z0-9_-]+$ ]]; then
+  fail "Could not identify the local T3 Code environment."
+fi
+
+title="Omarchy crash · ${2:-unknown} (PID $1)"
+thread=$(t3 thread start --title "$title" --provider antigravity --model gemini-4-neon \
+  "$project" - <<<"$prompt") || fail "Could not start the Gemini 4 Neon diagnosis. Check T3 Code and Antigravity."
+
+if [[ ! $thread =~ ^[A-Za-z0-9_-]+$ ]] || ! gio open "t3code://threads/$environment/$thread"; then
+  fail "The diagnosis started. Find it under Work in T3 Code."
+fi
+omarchy-hyprland-focus-app '^com\.t3tools\.T3Code$' || true
