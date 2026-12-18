@@ -1,21 +1,69 @@
 # Agent skills
 
+Start with [machine setup](#machine-setup) on a new computer.  If your skills
+are already installed, jump to the [developer workflow](#developer-workflow).
+
+## Machine setup
+
+Say `setup skills` to install or repair the shared skills on this machine.
+If your agent can't find [`manage-skills`](skills/manage-skills/SKILL.md)
+yet, run the [standalone installer](#install-or-repair-skills-only) from
+your dotfiles checkout.  Open a fresh session and say `show skills` to
+confirm what the agent can see.
+
+| Request | What happens |
+| --- | --- |
+| [`setup skills`](#install-or-repair-skills-only) | Audits the machine, repairs managed skill links, and audits again.  Keeps valid settings, local overrides, and third-party files.  A clean rerun needs no changes or prompts. |
+| `show skills` | Lists the skills, what they do, and the current council and acceleration preferences.  Read-only. |
+| [`audit skills`](#audit-this-machine) | Reports missing skills, conflicts, invalid settings, and availability by agent.  Read-only. |
+| [`configure council`](#choose-a-council-for-this-machine) | Selects reviewers and reasoning levels for this machine.  Use `show council` to inspect them. |
+| [`configure accelerate`](#choose-acceleration-preferences) | Sets swarm and zerg preferences for this machine.  Use `show accelerate` to inspect them. |
+
+### Install or repair skills only
+
+After adding, renaming, or removing a skill, rerun `setup skills` or use
+the [manager](skills/manage-skills/scripts/manage.py) directly.  On macOS
+or Linux, including Omarchy, run this from the checkout root.
+
+```sh
+python3 -IB -X utf8 utils/agents/skills/manage-skills/scripts/manage.py setup
+```
+
+On Windows 11, run this in native PowerShell.
+
+```powershell
+py -3 -IB -X utf8 .\utils\agents\skills\manage-skills\scripts\manage.py setup
+```
+
+Replace `setup` with `audit`, `show`, `show council`, or `show accelerate`
+for read-only checks.  Add `--details` to the inventory for paths and
+descriptions.  Use `configure council` or `configure accelerate` with JSON
+on standard input to explicitly save preferences.
+
+Setup uses the current checkout.  Pull updates separately.  It never
+runs the full [dotfiles installer](../../deploy.sh), installs packages,
+or changes Git or SSH settings.  It creates symlinks on macOS and Linux
+and directory junctions on Windows.  Local skills take precedence in
+`~/.agents/skills`.  Setup removes stale managed links and leaves real
+directories, foreign links, and custom search paths intact.  A nonzero
+exit means a conflict or other finding remains.  Inspect the final report
+before taking further action.
+
+## Developer workflow
+
 Ask in plain language or name a skill directly.  For a typical change,
 [catch up](#catch-up-on-current-work), [plan the story](#choose-where-a-story-stops),
 [implement and test](#everyday-skills), [review the diff](#review-a-plan-or-diff),
 and [work on the PR](#work-on-a-pr).  Each step also works on its own.
 
-On a new machine, jump to [setup](#install-or-repair-skills-only).
-The [workflow backlog](backlog.md) tracks what's planned.
-
-## Catch up on current work
+### Catch up on current work
 
 Say `catch me up on the export PR` or use [`catch-up`](skills/catch-up/SKILL.md)
 directly with `$catch-up` in Codex.  You'll get the decisions, progress,
 blockers, and one next step.  The agent works from the conversation and
 checks live state when available.  This is read-only.
 
-## Choose where a story stops
+### Choose where a story stops
 
 Use [`story`](skills/story/SKILL.md) with an issue ID, URL, or the story
 already in the conversation.  In Codex you can also say
@@ -39,7 +87,7 @@ Astra high`, then `start story using Neon high for review`.  Preferences
 carry forward for that story until changed.  A story-wide effort includes
 council.  A story-wide model leaves the council roster intact.
 
-## Everyday skills
+### Everyday skills
 
 Agents can discover these skills from their descriptions.  Name a skill
 directly when you want to make its use explicit.  `setup skills` leaves
@@ -52,7 +100,7 @@ your personal and project instructions alone.
 | [`no-coauthor`](skills/no-coauthor/SKILL.md) | `draft a commit message for this diff` | Omits AI bylines, generated footers, and session links from commits, PRs, MRs, and comments.  Preserves credit for named human collaborators. |
 | [`communication-style`](skills/communication-style/SKILL.md) | `draft a review comment in my voice` | Uses conventional casing for issues, documents, and PR descriptions.  Chat and comments are mostly lowercase.  Repository writing guidance takes priority for the content it covers.  Direct replies keep your usual style.  Drafts stay local unless you ask to send them. |
 
-### Check the Git account
+#### Check the Git account
 
 Each checkout's existing Git and SSH settings apply to both hosts, including
 linked worktrees.  For GitHub, the [helper](skills/git-host-auth/scripts/scoped_gh.py)
@@ -74,7 +122,7 @@ for remote, credential directory, and PR options.
 python3 -IB "$HOME/.agents/skills/git-host-auth/scripts/scoped_gh.py" -- check
 ```
 
-### Write in your voice
+#### Write in your voice
 
 `communication-style` combines the former `unslop` and `i-have-adhd` skills.
 Say `normal mode` or `stop adhd mode` to suspend the extra reply structure
@@ -83,7 +131,7 @@ adapts [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd/tree/24d22f783
 at commit `24d22f783e57cb73c957848b588c6f651b6f9cd8` and retains its
 [MIT license](skills/communication-style/LICENSE).
 
-## Review a plan or diff
+### Review a plan or diff
 
 Use [`council`](skills/council/SKILL.md) when you want independent reviews
 from the models [selected for this machine](#choose-a-council-for-this-machine).
@@ -97,7 +145,7 @@ from the models [selected for this machine](#choose-a-council-for-this-machine).
 Standalone council requests never publish changes.  Both `full stop` and
 `full send` include council review as part of the story workflow.
 
-## Work on a PR
+### Work on a PR
 
 Use [`pull-requests`](skills/pull-requests/SKILL.md) for GitHub PRs and
 GitLab MRs.  For an existing PR, give a number, a URL, or the current
@@ -131,7 +179,7 @@ with the change.  Keep the purpose and local verification easy to scan.
 Include screenshots or a short recording when they help reviewers judge
 the result.
 
-## Choose how a task runs
+### Choose how a task runs
 
 Use [`accelerate`](skills/accelerate/SKILL.md) with any task, including
 another skill.  Say the mode before the task or switch mid-task.  In Codex,
@@ -154,22 +202,45 @@ and stopping point.  A plan stays read-only and a local fix stays local.
 Antigravity has a built-in `swarm`.  Say `accelerate using swarm` to select
 the dotfiles version explicitly.
 
-## Manage this machine
+## Reference
 
-Use [`manage-skills`](skills/manage-skills/SKILL.md) to inspect the current
-installation, repair links, or change machine preferences.  In Codex,
-try `$manage-skills audit`.
+The [workflow backlog](backlog.md) tracks what's planned.
 
-| Request | What happens |
+### Audit this machine
+
+Say `audit skills` or, in Codex, `$manage-skills audit` for a read-only
+report.  The detailed report previews pending skill link changes.  After
+changing skills, run the audit again in a fresh session.  The agent can compare
+its own skill list with the files on disk and flag missing capabilities,
+such as a runtime that can't delegate a council review.
+
+Run the audit from the dotfiles checkout, even before the skill is installed.
+
+| Platform | Summary | Include paths and descriptions |
+| --- | --- | --- |
+| macOS or Linux, including Omarchy | `sh scripts/doctor.sh --skills` | `sh scripts/doctor.sh --skills --details` |
+| [Windows 11](../../windows/README.md#agent-skill-audit) in PowerShell 7 | `.\windows\doctor.ps1 -Skills` | `.\windows\doctor.ps1 -Skills -Details` |
+
+Both entry points run the same Python 3 inventory and group agents with
+identical results into numbered columns.  PyYAML is optional.  macOS and
+Linux also check the three skill directories managed by `deploy.sh`.
+Windows checks the shared directory under `%USERPROFILE%\.agents\skills`,
+detected agents, and configured T3 providers.  It follows directory
+junctions and symlinks.  Run it in native Windows to check that profile.
+
+| Result | Meaning |
 | --- | --- |
-| `audit skills` | Reports missing skills, conflicts, invalid settings, and availability by agent.  Read-only. |
-| `show skills` | Lists the skills, what they do, and the current council and acceleration preferences.  Read-only. |
-| `setup skills` | Audits the machine, repairs managed skill links, and audits again.  Keeps valid settings, local overrides, and third-party files.  A clean rerun needs no changes or prompts. |
-| `configure council` | Selects reviewers and reasoning levels for this machine.  Use `show council` to inspect them. |
-| `configure accelerate` | Sets swarm and zerg preferences for this machine.  Use `show accelerate` to inspect them. |
+| `path` | A definition exists in a known search path.  Runtime loading and required tools still need confirmation. |
+| `missing`, `invalid`, or `conflict` | A managed skill is missing, a definition needs attention, or competing files share a name.  Check the reported paths and local overrides first. |
+| `off` or `?` | T3 explicitly disabled the provider, or its search paths couldn't be determined. |
+| `-` | A skill outside the shared and local sets wasn't found for this agent.  Tool-specific bundles are listed separately. |
 
-See [installation](#installation) for the standalone commands, including
-how to bootstrap a machine where the skill is missing.
+The command checks user-level directories and local T3 provider settings.
+Project overrides, remote profiles, and runtime-only plugins can change
+what a particular session sees.  The audit skips hidden backups and plugin
+caches.  It returns a nonzero status for detected problems and makes no
+repairs.  Run it locally before sharing the detailed output, which can
+contain private skill names, descriptions, and paths.
 
 ### Choose a council for this machine
 
@@ -213,79 +284,7 @@ Explicit task settings take precedence over `~/.agents/accelerate.json`
 mode's automatic choices.  Acceleration leaves the council roster and
 review requirements intact.  Missing preference files are valid defaults.
 
-## Installation
-
-### Audit this machine
-
-Say `audit skills` for a read-only report.  The detailed report previews
-pending skill link changes.  Ask the agent to run the
-audit again in a fresh session after changing skills.  The agent can compare
-its own skill list with the files on disk and flag missing capabilities,
-such as a runtime that can't delegate a council review.
-
-Run the audit from the dotfiles checkout, even before the skill is installed.
-
-| Platform | Summary | Include paths and descriptions |
-| --- | --- | --- |
-| macOS or Linux, including Omarchy | `sh scripts/doctor.sh --skills` | `sh scripts/doctor.sh --skills --details` |
-| [Windows 11](../../windows/README.md#agent-skill-audit) in PowerShell 7 | `.\windows\doctor.ps1 -Skills` | `.\windows\doctor.ps1 -Skills -Details` |
-
-Both entry points run the same Python 3 inventory and group agents with
-identical results into numbered columns.  PyYAML is optional.  macOS and
-Linux also check the three skill directories managed by `deploy.sh`.
-Windows checks the shared directory under `%USERPROFILE%\.agents\skills`,
-detected agents, and configured T3 providers.  It follows directory
-junctions and symlinks.  Run it in native Windows to check that profile.
-
-| Result | Meaning |
-| --- | --- |
-| `path` | A definition exists in a known search path.  Runtime loading and required tools still need confirmation. |
-| `missing`, `invalid`, or `conflict` | A managed skill is missing, a definition needs attention, or competing files share a name.  Check the reported paths and local overrides first. |
-| `off` or `?` | T3 explicitly disabled the provider, or its search paths couldn't be determined. |
-| `-` | A skill outside the shared and local sets wasn't found for this agent.  Tool-specific bundles are listed separately. |
-
-The command checks user-level directories and local T3 provider settings.
-Project overrides, remote profiles, and runtime-only plugins can change
-what a particular session sees.  The audit skips hidden backups and plugin
-caches.  It returns a nonzero status for detected problems and makes no
-repairs.  Run it locally before sharing the detailed output, which can
-contain private skill names, descriptions, and paths.
-
-### Install or repair skills only
-
-Keep shared skills in `utils/agents/skills/` and private or machine-specific
-skills in `~/.agents/skills-local/`.  When adding a shared skill, include its
-link, a sample request, and what it can change in this guide.
-
-Say `setup skills` after adding, renaming, or removing a skill.  You can
-also run the [manager](skills/manage-skills/scripts/manage.py) from the
-checkout root using Python 3 on macOS or Linux, including Omarchy.
-
-```sh
-python3 -IB -X utf8 utils/agents/skills/manage-skills/scripts/manage.py setup
-```
-
-On Windows 11, run this in native PowerShell.
-
-```powershell
-py -3 -IB -X utf8 .\utils\agents\skills\manage-skills\scripts\manage.py setup
-```
-
-Replace `setup` with `audit`, `show`, `show council`, or `show accelerate`
-for read-only checks.  Add `--details` to the inventory for paths and
-descriptions.  Use `configure council` or `configure accelerate` with JSON
-on standard input to explicitly save preferences.
-
-Setup uses the current checkout.  Pull updates separately.  It never
-runs the full [dotfiles installer](../../deploy.sh), installs packages,
-or changes Git or SSH settings.  It creates symlinks on macOS and Linux
-and directory junctions on Windows.  Local skills take precedence in
-`~/.agents/skills`.  Setup removes stale managed links and leaves real
-directories, foreign links, and custom search paths intact.  A nonzero
-exit means a conflict or other finding remains.  Inspect the final report
-before taking further action.
-
-## Test the agent scripts
+### Test the agent scripts
 
 The [agent scripts](../../scripts/agents/) contain the shell helpers used
 by deployment and diagnostics.  Helpers used by individual skills stay
@@ -297,7 +296,11 @@ python3 -B -m unittest discover -s scripts/agents/tests
 python3 -IB -m unittest discover -s utils/agents/skills/git-host-auth/tests
 ```
 
-## Who loads what
+### Who loads what
+
+Keep shared skills in `utils/agents/skills/` and private or machine-specific
+skills in `~/.agents/skills-local/`.  When adding a shared skill, include its
+link, a sample request, and what it can change in this guide.
 
 | Tool | User-level skills |
 | --- | --- |
@@ -329,7 +332,7 @@ that runtime even when the standalone Antigravity CLI is absent.
 An open project's `.claude/skills/` or `.agents/skills/` can also supply
 skills independently of the user-level setup.
 
-## T3 Code and OpenRouter
+### T3 Code and OpenRouter
 
 Configure OpenRouter in OpenCode with `/connect`, then use **OpenCode
 threads** in T3.  No custom Claude provider or isolated `CLAUDE_CONFIG_DIR`
