@@ -355,6 +355,21 @@ class ScopedGitHubTests(unittest.TestCase):
         self.assertEqual(calls, ["api bob", "pr bob"])
         self.assertIn("[redacted]", result.stderr)
 
+    def test_linked_worktree_rejects_a_different_push_rewrite_before_ssh(self):
+        client = self.checkout("second", "export GITHUB_TOKEN=dummy-client")
+        self.git(client, "remote", "set-url", "origin", "https://github.com/shared/project.git")
+        self.git(client, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "commit", "--allow-empty", "-m", "base")
+        linked = self.home / "outside" / "review"
+        self.git(client, "worktree", "add", "--detach", linked)
+        rewrite = self.home / "primary-rewrite"
+        self.git(client, "config", "--file", rewrite, "url.git@client:.pushInsteadOf", "https://github.com/")
+        self.git(client, "config", "--global", f"includeIf.gitdir:{client}/.git.path", rewrite)
+        result, calls = self.invoke(linked)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, [])
+        self.assertFalse((self.bin / "ssh-log").exists())
+
     def test_check_only_and_untrusted_local_override(self):
         client = self.checkout("second", "export GITHUB_TOKEN=dummy-client")
         result, calls = self.invoke(client, command=["check"])

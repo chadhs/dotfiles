@@ -230,6 +230,22 @@ class ManageSkillsTests(unittest.TestCase):
         self.manage("audit")
         self.manage("setup", unchanged=True)
 
+    def test_setup_preserves_dangling_aliases_and_non_skill_drafts(self):
+        for target in self.targets:
+            target.mkdir(parents=True)
+        self.manage("setup")
+        folder = self.shared.parent / "drafts" / "not-a-skill"
+        folder.mkdir(parents=True)
+        retired = self.shared / "unknown"
+        retired.mkdir()
+        for root in self.targets:
+            directory_link(root / "notes", folder)
+            directory_link(root / "custom-alias", retired)
+            if not WINDOWS:
+                (root / "notes.txt").symlink_to(self.shared / "notes.txt")
+        retired.rmdir()
+        self.manage("setup", success=False, unchanged=True)
+
     def assert_custom_root_preserved(self, target):
         foreign = self.root / "foreign skills"
         self.skill(foreign, "third-party")

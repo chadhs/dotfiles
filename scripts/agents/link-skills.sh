@@ -1,6 +1,31 @@
 # shellcheck shell=sh
 # Sourced by deploy.sh with DOTFILES_ROOT, warn, and fail defined.
 
+# Match manage-skills ownership.  A missing target is only identifiable
+# when it has the same skill name as the link.  Never follow arbitrary aliases.
+managed_skill_link() (
+  destination=$(readlink "$1") || exit 1
+  for part in "${1##*/}" "${destination##*/}"; do
+    [ "${#part}" -le 64 ] || exit 1
+    case "$part" in ''|-*|*-|*--*|*[!a-z0-9-]*) exit 1 ;; esac
+  done
+  case "${destination%/*}" in
+    "$shared"|"$local_dir"|"$DOTFILES_ROOT/utils/agents/drafts")
+      if [ -e "$destination" ] || [ -L "$destination" ]; then
+        [ -f "$destination/SKILL.md" ]
+        exit $?
+      fi ;;
+    "$dest")
+      [ "${1%/*}" != "$dest" ] || exit 1
+      if [ -e "$destination" ] || [ -L "$destination" ]; then
+        managed_skill_link "$destination"
+        exit $?
+      fi ;;
+    *) exit 1 ;;
+  esac
+  [ "${1##*/}" = "${destination##*/}" ]
+)
+
 # Symlink each skill directory from src into dest. Skip missing globs and hidden names.
 link_skills_from(){
   src="$1"
@@ -12,12 +37,13 @@ link_skills_from(){
     case "$name" in
       .*) continue ;;
     esac
+    # Pick the local override before linking instead of replacing it twice.
+    if [ "$src" = "$shared" ] && [ -d "$local_dir/$name" ]; then
+      continue
+    fi
     skill_target="$dest/$name"
     if [ -L "$skill_target" ]; then
-      case "$(readlink "$skill_target")" in
-        "$DOTFILES_ROOT/"*|"$HOME/dotfiles/"*|"$local_dir/"*) ;;
-        *) continue ;;
-      esac
+      managed_skill_link "$skill_target" || continue
     elif [ -e "$skill_target" ]; then
       continue
     fi
@@ -53,10 +79,8 @@ sync_skill_target(){
         source="$shared/$name"
       fi
       if [ -L "$target" ]; then
-        case "$(readlink "$target")" in
-          "$DOTFILES_ROOT/"*|"$HOME/dotfiles/"*|"$local_dir/"*|"$dest/"*) ln -sfn "$source" "$target" ;;
-          # omarchy-managed or foreign: leave alone
-        esac
+        managed_skill_link "$target" || continue
+        ln -sfn "$source" "$target"
       elif [ ! -e "$target" ]; then
         ln -s "$source" "$target"
       fi
@@ -65,10 +89,11 @@ sync_skill_target(){
     for target in "$target_dir"/*; do
       [ -L "$target" ] || continue
       name="$(basename "$target")"
-      [ -e "$dest/$name" ] && continue
-      case "$(readlink "$target")" in
-        "$DOTFILES_ROOT/"*|"$HOME/dotfiles/"*|"$local_dir/"*|"$dest/"*) rm -f "$target" ;;
-      esac
+      if [ -d "$shared/$name" ] || [ -d "$local_dir/$name" ]; then
+        continue
+      fi
+      managed_skill_link "$target" || continue
+      rm -f "$target"
     done
   elif [ -L "$target_dir" ]; then
     case "$(readlink "$target_dir")" in
@@ -111,9 +136,8 @@ link_agent_skills(){
     if [ -d "$shared/$name" ] || [ -d "$local_dir/$name" ]; then
       continue
     fi
-    case "$(readlink "$entry")" in
-      "$DOTFILES_ROOT/"*|"$HOME/dotfiles/"*|"$local_dir/"*) rm -f "$entry" ;;
-    esac
+    managed_skill_link "$entry" || continue
+    rm -f "$entry"
   done
 
   sync_skill_target "$HOME/.claude/skills"

@@ -53,13 +53,20 @@ def link_target(path):
     return Path(os.path.abspath(path.parent / value))
 
 
+def valid_skill_name(name):
+    return len(name) <= 64 and re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name) is not None
+
+
 def managed_target(path):
     """Limit repairs to direct skill sources and their managed mirrors."""
     dest = link_target(path)
-    if dest is None or dest.name.startswith("."):
+    if dest is None or not valid_skill_name(dest.name) or not valid_skill_name(path.name):
+        return None
+    # A dangling alias cannot prove its former target was an installed skill.
+    if not os.path.lexists(dest) and dest.name != path.name:
         return None
     if dest.parent in (SHARED, LOCAL, DRAFTS):
-        if os.path.lexists(dest) and not dest.is_dir():
+        if os.path.lexists(dest) and not (dest / "SKILL.md").is_file():
             return None
         return dest
     if path.parent in (CLAUDE, AGY) and dest.parent == MERGED:
@@ -130,7 +137,7 @@ def inspect(folder, bundled=False):
         name, purpose = fields.get("name"), fields.get("description")
         if not isinstance(name, str) or not name.strip():
             raise ValueError("invalid frontmatter or missing name")
-        if not bundled and (len(name) > 64 or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name)):
+        if not bundled and not valid_skill_name(name):
             raise ValueError("invalid skill name")
         if not bundled and name != folder.name:
             raise ValueError("declared name differs from directory")

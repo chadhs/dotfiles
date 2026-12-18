@@ -112,16 +112,21 @@ class AuditSkillsTests(unittest.TestCase):
                     env[key] = os.environ[key]
             env.update(HOME=str(self.root / "wrong home"), TEMP=str(self.root), TMP=str(self.root))
         if powershell:
-            command = [POWERSHELL, "-NoProfile", "-NonInteractive", "-File",
-                       self.repo / "windows/doctor.ps1", "-Skills", *args]
-            # Isolate PowerShell's own first-run caches from the monitored files.
+            # PowerShell writes StartupProfileData-NonInteractive under its startup
+            # profile on Windows.  Switch to the monitored profile only for the audit.
             cache = tempfile.TemporaryDirectory()
             self.addCleanup(cache.cleanup)
             env.update(POWERSHELL_TELEMETRY_OPTOUT="1", POWERSHELL_UPDATECHECK="Off",
+                       AUDIT_HOME=env["HOME"], AUDIT_PROFILE=env["USERPROFILE"],
+                       AUDIT_SCRIPT=str(self.repo / "windows/doctor.ps1"),
+                       HOME=cache.name, USERPROFILE=cache.name,
                        TEMP=cache.name, TMP=cache.name, TMPDIR=cache.name,
                        PSModuleAnalysisCachePath=str(Path(cache.name) / "ModuleAnalysisCache"),
                        XDG_CACHE_HOME=cache.name, XDG_DATA_HOME=cache.name,
                        XDG_CONFIG_HOME=cache.name, APPDATA=cache.name, LOCALAPPDATA=cache.name)
+            command = [POWERSHELL, "-NoProfile", "-NonInteractive", "-Command",
+                       "$env:HOME = $env:AUDIT_HOME; $env:USERPROFILE = $env:AUDIT_PROFILE; "
+                       "& $env:AUDIT_SCRIPT -Skills", *args, "; exit $LASTEXITCODE"]
         elif WINDOWS:
             command = [sys.executable, "-IB", "-X", "utf8",
                        self.shared / "manage-skills/scripts/manage.py", "audit", *args]
@@ -177,6 +182,17 @@ class AuditSkillsTests(unittest.TestCase):
         guide = self.shared / "guide/SKILL.md"
         guide.write_bytes("---\r\nname: guide\r\ndescription: Café ✓\r\n---\r\nRead me.\r\n".encode("utf-8-sig"))
         self.assertIn("Café ✓", self.audit("--details"))
+
+    @unittest.skipUnless(POWERSHELL and not WINDOWS, "requires PowerShell and POSIX launcher stubs")
+    def test_powershell_tries_later_python_executables_on_path(self):
+        self.link()
+        aliases = self.root / "aliases"
+        aliases.mkdir()
+        alias = aliases / "python"
+        alias.write_text("#!/bin/sh\nexit 49\n", encoding="utf-8")
+        alias.chmod(0o755)
+        path = os.pathsep.join((str(aliases), str(self.bin)))
+        self.assertIn("Shared sample", self.audit("-Details", powershell=True, PATH=path))
 
     @unittest.skipUnless(WINDOWS, "Windows deployment does not require Unix mirrors")
     def test_windows_shared_root_without_uninstalled_agents(self):

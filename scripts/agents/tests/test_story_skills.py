@@ -63,6 +63,30 @@ class StorySkillsTests(unittest.TestCase):
             self.assertTrue(any(SKILLS / skill in dest.parents for dest in story_links), skill)
 
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
+    def test_deploy_prunes_only_identifiable_skill_links(self):
+        with tempfile.TemporaryDirectory(prefix="skill links ") as tmp:
+            home = Path(tmp).resolve()
+            shared = home / "dotfiles/utils/agents/skills"
+            other = shared.parent / "other" / "foreign"
+            retired = shared.parent / "drafts" / "retired"
+            for folder in (other, retired, shared / "current"):
+                folder.mkdir(parents=True)
+                (folder / "SKILL.md").touch()
+            roots = (home / ".agents/skills", home / ".claude/skills", home / ".gemini/config/skills")
+            for root in roots:
+                root.mkdir(parents=True)
+                for name, dest in (("foreign", other), ("notes.txt", shared / "notes.txt"),
+                                   ("my-link", shared / "unknown"), ("old", shared / "current"),
+                                   ("retired", retired), ("gone", shared / "gone")):
+                    (root / name).symlink_to(dest)
+            deploy_skills(home)
+            for root in roots:
+                for name in ("foreign", "notes.txt", "my-link"):
+                    self.assertTrue((root / name).is_symlink(), root / name)
+                for name in ("old", "retired", "gone"):
+                    self.assertFalse(os.path.lexists(root / name), root / name)
+
+    @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_migration(self):
         for whole_roots, overrides in product((False, True), repeat=2):
             case = self.subTest(whole_roots=whole_roots, overrides=overrides)

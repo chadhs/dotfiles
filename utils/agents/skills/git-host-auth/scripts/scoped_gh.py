@@ -52,8 +52,8 @@ def probe(cmd, env, cwd=None, *, ok=(0,)):
     return result
 
 
-def git(env, *args):
-    return os.fsdecode(probe(["git", *args], env).stdout).rstrip("\r\n")
+def git(env, *args, cwd=None):
+    return os.fsdecode(probe(["git", *args], env, cwd).stdout).rstrip("\r\n")
 
 
 def checkout(env, requested):
@@ -65,13 +65,13 @@ def checkout(env, requested):
         require(ssh_options(env, root) == ssh_options(env, primary),
                 "The worktree and primary checkout select different Git SSH settings.")
     if requested is None:
-        return root, primary
+        return root, primary, primary
     require(requested, "An explicit credential directory cannot be empty.")
     directory = Path(requested).expanduser().resolve(strict=True)
     require(directory in (primary, *primary.parents)
             and any((directory / name).is_file() for name in (".envrc", ".env")),
             "Select an existing credential directory at or above the primary checkout.")
-    return root, directory
+    return root, primary, directory
 
 
 def remote_target(url):
@@ -86,11 +86,17 @@ def remote_target(url):
     return host or alias, port, repo
 
 
-def checkout_remote(env, remote, host):
+def checkout_remote(env, remote, host, *, root=None, primary=None):
     # Ask Git for both effective destinations, including pushurl and pushInsteadOf.
     # Parsing each entire --all result as one URL rejects multiple destinations.
-    fetch = git(env, "remote", "get-url", "--all", remote)
-    push = git(env, "remote", "get-url", "--push", "--all", remote)
+    def urls(directory):
+        return (git(env, "remote", "get-url", "--all", remote, cwd=directory),
+                git(env, "remote", "get-url", "--push", "--all", remote, cwd=directory))
+
+    fetch, push = urls(root)
+    if root != primary:
+        require((fetch, push) == urls(primary),
+                "The worktree and primary checkout select different Git remote URLs.")
     fetch_alias, fetch_port, repo = remote_target(fetch)
     push_alias, push_port, push_repo = remote_target(push)
     require(repo.lower() == push_repo.lower(), "Fetch and push repositories differ.")
@@ -306,8 +312,8 @@ def main(argv):
     require(re.fullmatch(r"[a-z0-9][a-z0-9.-]*\.[a-z0-9-]+", host)
             and re.fullmatch(r"[\w.][\w./-]*", args.remote), "Invalid hostname or remote.")
     env = clean_environment(os.environ)
-    root, directory = checkout(env, args.env_dir)
-    alias, port, repo = checkout_remote(env, args.remote, host)
+    root, primary, directory = checkout(env, args.env_dir)
+    alias, port, repo = checkout_remote(env, args.remote, host, root=root, primary=primary)
     operation = args.command[1:]
     command = None if operation == ["check"] else bind_command(operation, host, repo)
     expected = ssh_login(env, alias, port, host)
