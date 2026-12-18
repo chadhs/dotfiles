@@ -18,7 +18,7 @@ as applicable.  Autonomy never overrides account separation.
 | --- | --- |
 | `plan story ABC-123` | A read-only plan the user can revise. |
 | `start story ABC-123` | Implementation, verification, a draft PR, one independent review, and fixes.  Open the draft for the user. |
-| `full stop ABC-123` | Council review, fixes, and all requirements for the user to merge or queue.  Open the ready, unmerged PR. |
+| `full stop ABC-123` | Independent review (or council when requested), fixes, and all requirements for the user to merge or queue.  Open the ready, unmerged PR. |
 | `full send ABC-123` | The same review and readiness checks, a confirmed merge, and [post-merge cleanup](#clean-up-after-merge) of its own eligible story worktree and branches.  Open the merged PR for the user. |
 
 - Choose by intent.  "Full send, but leave the merge to me" and "take it to merge readiness" mean **full stop**.  "Keep it a draft for me" limits delivery to **start story**.  "Setup only" means prepare the checkout and stop.  Never merge, enable auto-merge, enter a queue, or delegate merging at any of these narrower levels.
@@ -57,15 +57,17 @@ open the verified PR for the user and leave it unmerged and unqueued.
 
 ## Continue the same story
 
-Keep the issue, revised plan, decisions, level, model settings, checkout, base, branch, PR, and reviewed revision in the conversation.  On resumption or a watch event, reconcile them with live state.  Reuse completed work and valid evidence.  Revisit only decisions affected by new facts.  A different story needs its own instruction.
+Keep the issue, revised plan, decisions, level, review mode, model settings, checkout, base, branch, PR, and reviewed revision in the conversation.  On resumption or a watch event, reconcile them with live state.  Reuse completed work and valid evidence.  Revisit only decisions affected by new facts.  A different story needs its own instruction.
 
 "Start story" after a plan uses that plan.  "Full stop" after a draft continues on that PR.  "Full send" after full stop rechecks readiness on the live target.  Do not repeat unchanged reviews or create duplicate PRs.  Respect a pause or downgrade immediately, including after waits and before every write.  Cancel pending work that exceeds the new scope.  If a merge is already scheduled, report it immediately and take only authorized steps to prevent it.  Don't claim a manual handoff until automation is confirmed off.
 
 ## Models and reasoning
 
-Honor choices for planning, implementation, initial review, and individual council members.  A model named for a phase applies only there.  Treat an unqualified choice for the story as applying to planning, implementation, and initial review.  Resolve the [machine's council roster](../council/SKILL.md#select-reviewers) unless the user overrides it.  A story-wide effort includes council and overrides machine defaults.  Reviewer settings override phase settings, which override story settings.  Preserve explicit choices when switching levels without saving them to the machine.
+Honor choices for planning, implementation, review, and individual council members.  A model named for a phase applies only there.  Treat an unqualified choice for the story as applying to planning, implementation, and default review.  Default review at every execution level uses one fresh, read-only subagent running the implementing model (or the active session's model for an existing PR without an implementation step, or an explicitly named review model).  Never count the coordinator's own self-check as an independent review.
 
-For unspecified work, use current settings unless the user requests [accelerate](../accelerate/SKILL.md).  "Swarm it" prioritizes thoroughness and "zerg it" prioritizes speed for the rest of the active operation.  Apply a phase request such as "swarm the review" only to that phase.  Keep the selected level, review requirements, and council settings intact.
+Activate [council](../council/SKILL.md) only when the user asks for it (for example `use council`, `with council`, `council review`, or by naming multiple council reviewers).  Once requested, keep council active for the rest of that story, including re-reviews after pushes, unless the user switches it off.  Resolve the [machine's council roster](../council/SKILL.md#select-reviewers) unless the user overrides it.  A story-wide effort includes council and overrides machine defaults.  Reviewer settings override phase settings, which override story settings.  Preserve explicit choices when switching levels without saving them to the machine.
+
+For unspecified work, use current settings unless the user requests [accelerate](../accelerate/SKILL.md).  "Swarm it" prioritizes thoroughness and "zerg it" prioritizes speed for the rest of the active operation.  Apply a phase request such as "swarm the review" only to that phase.  Keep the selected level, review mode, and council settings intact.  Acceleration alone never activates council.
 
 Check runtime capabilities and provider-specific effort options before the affected phase.  Delegate with the relevant context and limits if the current session can't switch.  Report unsupported required choices without silently substituting or downgrading.  One coordinator owns publishing and any authorized merge.
 
@@ -98,7 +100,7 @@ Pass the level to [pull-requests](../pull-requests/SKILL.md).  Push the verified
 
 ## Full stop and full send
 
-At both levels, pass the story, level, constraints, and model choices to [pull-requests](../pull-requests/SKILL.md).  Enter its [review and CI loop](../pull-requests/references/follow-up.md#review-and-ci-loop) directly.  Use [council](../council/SKILL.md) for the full review, including on a previously reviewed draft.  Resolve verified findings, rerun affected checks, and repeat council on changed revisions.  Wait for the [readiness check](../pull-requests/references/follow-up.md#readiness-check) to pass.  If blocked, report the actual state, PR link, and next decision, then stop.
+At both levels, pass the story, level, review mode, constraints, and model choices to [pull-requests](../pull-requests/SKILL.md).  Enter its [review and CI loop](../pull-requests/references/follow-up.md#review-and-ci-loop) directly.  By default, require one fresh, read-only independent review using the implementing model (or active session model on an existing PR); a completed `start story` review on the exact unchanged head, model, and criteria may be reused.  When council is requested, run [council](../council/SKILL.md) for the full review, including on a previously reviewed draft.  Resolve verified findings, rerun affected checks, and repeat the selected review mode on changed revisions.  Wait for the [readiness check](../pull-requests/references/follow-up.md#readiness-check) to pass.  If blocked, report the actual state, PR link, and next decision, then stop.
 
 - **Full stop.** Confirm the PR is open, out of draft, ready to merge or ready for the user to queue, outside any queue, and has auto-merge off.  Identify any checks that can run only in the queue.  Leave the final action to the user.  Never invoke a merge action, including a delegated, scheduled, or automatic one.  Preserve the worktree and branches.
 - **Full send only.** Immediately before merging or queuing, check for a later pause, downgrade, or scope change and repeat the live readiness and identity checks.  No second permission prompt is needed.  Use the path-scoped host CLI to merge only this PR by the repository's normal method with the reviewed head as a precondition.  If it cannot enforce that precondition, stop.  Never enable automatic merging of later pushes or merge a whole stack.

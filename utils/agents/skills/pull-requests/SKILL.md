@@ -36,14 +36,14 @@ verification with proposed replies in chat.  "Feedback only" excludes
 unrelated CI repairs.  "CI only" leaves reviewer conversations and draft
 status untouched.  `fix PR 42, CI only` takes one pass.
 `finish PR 42, CI only` continues until green or blocked.  Limited requests stay here,
-skip council unless requested, and make no merge-readiness claim.
+skip independent review and council unless requested, and make no merge-readiness claim.
 
 ## Run the selected workflow
 
 - For drafting, creation, or editing, read [publication](references/publication.md).  A published draft is visible to collaborators.  Keep previews and local drafts in chat unless publication is authorized.
 - For checks, watches, fixes, and limited requests, use [follow-up](references/follow-up.md).  A request to watch immediately ends permission to write, including after a wait.  Read-only checks and watches may flag suspected merged leftover worktrees without removing them.
 - For unrestricted finish or full send, enter [story on the existing PR](../story/SKILL.md#get-an-existing-pr-ready) once.  Story owns the autonomy level, any merge or queue action, [post-merge cleanup](../story/SKILL.md#clean-up-after-merge), and final handoff.  Route `cleanup worktrees` and `clean up worktrees` there too.  Never merge, enqueue, enable auto-merge, clean up worktrees, or delegate those actions from this skill.
-- When story calls this skill, follow its selected scope and model choices directly.  Publish as requested or run the [review and CI loop](references/follow-up.md#review-and-ci-loop) and return the result.  Never restart story.  The private initial review for `start story` stays with story.
+- When story calls this skill, follow its selected scope, review mode, and model choices directly.  Publish as requested or run the [review and CI loop](references/follow-up.md#review-and-ci-loop) and return the result.  Never restart story.  The private initial review for `start story` stays with story.
 - [Accelerate](../accelerate/SKILL.md) can change how the remaining work runs.  Preserve the user's stopping point and review requirements.
 
 ## Before a write

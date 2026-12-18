@@ -23,9 +23,10 @@ Accept either mode before a task, as in `swarm plan story ABC-123` or
 Follow the underlying skill and the user's latest scope, including a pause
 or downgrade.  Planning, audits, and watches stay read-only.  A local fix
 stays local.  Neither mode authorizes publication or merging.  Keep all
-required tests, reviews, approvals, and waits.  Preserve the single private
-draft review and the selected [council](../council/SKILL.md) roster, effort,
-and independence wherever those reviews apply.
+required tests, reviews, approvals, and waits.  Preserve the active review
+mode (default single independent review or opt-in [council](../council/SKILL.md)),
+reviewer selection, effort, and independence wherever those reviews apply.
+Acceleration alone never activates council.
 
 ## Apply machine preferences
 
@@ -38,7 +39,7 @@ Honor the user's explicit choices and limits first.  Then apply the selected
 mode's saved provider and model pair, effort, fast mode (`fast`), and
 concurrent worker cap (`max_workers`).  A saved `fast: false` disables
 priority service even in zerg mode.  Use the defaults below for remaining
-choices.  Preserve council settings and all runtime limits.
+choices.  Preserve the active review mode, council settings, and all runtime limits.
 
 Check the runtime's available models and options, apply choices per task,
 and verify reported settings.  A task-wide model restriction includes

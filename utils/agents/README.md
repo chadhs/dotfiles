@@ -74,7 +74,7 @@ already in the conversation.  In Codex you can also say
 | --- | --- | --- |
 | `plan story ABC-123` | Reads the issue and code, recommends decisions, and asks about material choices.  Makes no changes. | A plan you can steer. |
 | `start story ABC-123` | Implements, verifies, publishes a draft, gets one private independent review, and fixes valid findings. | The draft opens for you, even if CI is pending.  No reviewer requests. |
-| `full stop ABC-123` | Works through council, fixes, CI, and required approvals.  Never merges, enables auto-merge, or enters a merge queue. | The ready PR opens for you to merge or queue. |
+| `full stop ABC-123` | Works through independent review (single implementing-model reviewer by default, or council with `use council`), fixes, CI, and required approvals.  Never merges, enables auto-merge, or enters a merge queue. | The ready PR opens for you to merge or queue. |
 | `full send ABC-123` | Follows the same review process, merges the reviewed revision under repository rules, and runs [post-merge cleanup](skills/story/SKILL.md#clean-up-after-merge) on its own eligible worktree and branches. | The merged PR opens after confirmation. |
 
 For just a worktree, use `start story ABC-123, setup only`.  For changes to
@@ -93,8 +93,11 @@ leave worktrees and branches intact.
 
 Choose models and effort by phase, for example `plan story ABC-123 with
 Astra high`, then `start story using Neon high for review`.  Preferences
-carry forward for that story until changed.  A story-wide effort includes
-council.  A story-wide model leaves the council roster intact.
+carry forward for that story until changed.  Default review uses one fresh
+read-only subagent on the implementing model (or the active model on an
+existing PR).  Add `use council` to run a multi-vendor council instead; a
+story-wide effort includes council, while a story-wide model leaves the
+council roster intact.
 
 ### Everyday skills
 
@@ -151,8 +154,10 @@ from the models [selected for this machine](#choose-a-council-for-this-machine).
 | `council review this diff` | Review the current change and report findings in chat. |
 | `council fix` | Fix verified issues locally and run a fresh review if anything changed. |
 
-Standalone council requests never publish changes.  Both `full stop` and
-`full send` include council review as part of the story workflow.
+Standalone council requests never publish changes.  In `full stop`, `full send`,
+`finish PR`, and `full send PR`, review defaults to one fresh subagent on the
+implementing or active model; pass `use council` (or `with council`) to
+activate multi-vendor council review for that story or PR.
 
 ### Work on a PR
 
@@ -168,7 +173,7 @@ branch's PR.  In Codex, try `$pull-requests check PR 42`.
 | `check PR 42` or `is PR 42 ready?` | Read-only status and blockers. | One update. |
 | `watch PR 42` | Read-only monitoring, even if CI fails. | The requested event or the first actionable update. |
 | `fix PR 42` | Fix current CI failures and review findings, verify, push, reply, resolve threads, and request eligible re-reviews. | One pass.  Preserve draft status and report new or pending work. |
-| `finish PR 42` | Run `full stop` on the existing PR.  Fix conflicts, CI failures, and review findings.  Repeat council, follow new feedback, and wait for approvals. | Open the PR for you to merge or queue, or report a genuine blocker. |
+| `finish PR 42` | Run `full stop` on the existing PR.  Fix conflicts, CI failures, and review findings.  Repeat independent review (or council with `use council`), follow new feedback, and wait for approvals. | Open the PR for you to merge or queue, or report a genuine blocker. |
 | `full send PR 42` | Run the same readiness checks, merge under repository rules, and clean up its eligible story worktree and branches. | Open the confirmed merged PR or report a blocker. |
 
 `address feedback` and `address PR feedback` still mean `fix PR`.
@@ -177,8 +182,8 @@ before pushing or posting.  For CI alone, `fix PR 42, CI only` takes one
 pass and `finish PR 42, CI only` continues until green or blocked.
 
 **Ready for review** means the PR is out of draft.  **Ready to merge**
-requires current council evidence, passing required checks, resolved blockers,
-and required approvals.  **Ready to queue** means only queue-specific checks
+requires current independent review evidence (or council evidence when requested),
+passing required checks, resolved blockers, and required approvals.  **Ready to queue** means only queue-specific checks
 remain.  Neither `fix PR` nor `finish PR` merges, enables auto-merge, or
 enters the queue.
 
@@ -205,8 +210,9 @@ start with `zerg full stop ABC-123`, then say `swarm the review`.  The agent
 returns to zerg after the review and still leaves the merge to you.
 
 Explicit limits like `use only Neon` or `at most three workers`
-take precedence.  Both preserve the council selection, account checks,
-and stopping point.  A plan stays read-only and a local fix stays local.
+take precedence.  Both preserve the active review mode, council selection,
+account checks, and stopping point.  Acceleration alone never activates council.
+A plan stays read-only and a local fix stays local.
 
 Antigravity has a built-in `swarm`.  Say `accelerate using swarm` to select
 the dotfiles version explicitly.
@@ -288,7 +294,7 @@ describes the JSON format for manual configuration.
 
 Explicit task settings take precedence over `~/.agents/accelerate.json`
 (Windows `%USERPROFILE%\.agents\accelerate.json`).  Unset options use the
-mode's automatic choices.  Acceleration leaves the council roster and
+mode's automatic choices.  Acceleration leaves the active review mode, council roster, and
 review requirements intact.  Missing preference files are valid defaults.
 
 ### Test the agent scripts
