@@ -1,6 +1,6 @@
 ---
 name: accelerate
-description: 'Apply swarm for thoroughness or zerg for speed to any task or phase, including mid-task requests like "swarm it", "zerg it", "swarm the review", or "accelerate using swarm".  Switch modes on request.  Questions, examples, and quoted commands do not activate a mode.'
+description: 'Apply swarm (right and fast, regardless of cost) or zerg (pure speed) to any task or phase, including mid-task requests like "swarm it", "zerg it", "swarm the review", or "accelerate using swarm".  Switch modes on request.  Questions, examples, and quoted commands do not activate a mode.'
 ---
 
 # Accelerate
@@ -60,10 +60,10 @@ Leave accounts, billing arrangements, and saved settings unchanged.
 ## Parallelize
 
 Both modes split work into as many parallel sub-tasks as finish it more
-efficiently, limited only by the user's limits, `max_workers`, runtime
-limits, and one writer per file.  Handle a task locally when delegating
-it would take longer.  Swarm spares no expense to get it right and fast.
-Zerg optimizes only for elapsed time.
+efficiently, within the user's limits, `max_workers`, runtime limits, one
+writer per file, and the task's other limits.  Handle a task locally when
+delegating it would take longer.  Swarm spares no expense to get it right
+and fast.  Zerg optimizes only for elapsed time.
 
 ## Swarm
 
@@ -81,9 +81,10 @@ extra review assignments it may add.  They supplement the required review
 and never count toward, replace, or block it.  Phases outside swarm keep
 their own settings.  Ask one question covering every controlled field
 still unset, grouping phases that share the same set and unset fields.
-Skip it when swarm controls no unset field.
+Skip it when swarm controls no unset field.  Treat effort as set when the
+chosen model has no effort options.
 
-- **Recommendation.**  The thread's current model when the runtime reports it, can dispatch it, and it supports any set effort.  Otherwise the runtime's default delegation model if it supports any set effort, then the dispatchable catalog model closest to the thread's model (same vendor or family) that does.  If no catalog model supports a set effort, report it and stop the affected step, including in unattended runs.  For effort, the thread's reasoning level when reported and supported by the chosen model, otherwise that model's default.  Say which applies.  If the user answers with only a model or only an effort, fill the other unset field with this rule without asking again.
+- **Recommendation.**  The thread's current model when the runtime reports it, can dispatch it, and it supports any set effort.  Otherwise the runtime's default delegation model if it supports any set effort, then any dispatchable catalog model that does, preferring the thread model's vendor or family.  If no catalog model supports a set effort, report it and stop the affected step, including in unattended runs.  For effort, the thread's reasoning level when reported and supported by the chosen model, otherwise that model's default.  Say which applies.  If the user answers with only a model or only an effort, fill the other unset field with this rule without asking again.
 - **Alternative.**  Offer one per group: the strongest suitable catalog model at maximum supported reasoning when both fields are unset (GPT-6.3 Astra is an example), the strongest suitable model that supports the set effort when only the model is unset, or the chosen model's maximum when only effort is unset.  Omit it when it matches the recommendation, and invite any other catalog choice.
 - **Scope.**  The answer applies to work swarm dispatches, and to local work where the session can switch.  It isn't a task-wide restriction, a story-wide setting, a council setting, or a review model choice, and it expires with the operation.  The default reviewer still follows story's rule: it uses the implementing model, which may be swarm's choice, at its own effort (an explicit review or story effort, otherwise the runtime default).
 - **No repeats.**  Don't ask again for resolved fields during the operation, including after a phase in another mode.  A later user choice replaces them.  If swarm later expands to fields not yet resolved, reuse the earlier answer where it applies and fill the rest with the recommendation rule without asking.  Workers never ask.
