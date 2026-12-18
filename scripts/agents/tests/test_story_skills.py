@@ -718,6 +718,30 @@ class StorySkillsTests(unittest.TestCase):
                 self.assertIn("Setup: 0 changes", self.setup_skills(home, checkout))
 
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
+    def test_skill_links_written_under_a_home_with_a_trailing_slash(self):
+        for installer in ("deploy", "setup"):
+            with self.subTest(installer=installer), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp).resolve()
+                spelled, checkout = f"{home}/", home / "dotfiles"
+                shared = checkout / "utils/agents/skills"
+                shutil.copytree(SKILLS, shared)
+                merged, claude = home / ".agents/skills", home / ".claude/skills"
+                merged.mkdir(parents=True)
+                claude.mkdir(parents=True)
+                # Links an earlier deploy wrote for a local override that is gone now.
+                merged.joinpath("story").symlink_to(f"{spelled}/.agents/skills-local/story")
+                claude.joinpath("story").symlink_to(f"{spelled}/.agents/skills/story")
+                merged.joinpath("retired").symlink_to(f"{spelled}/.agents/skills-local/retired")
+                if installer == "deploy":
+                    deploy_skills(spelled, checkout)
+                else:
+                    self.setup_skills(spelled, checkout)
+                for root in (merged, claude):
+                    self.assertTrue((root / "story").samefile(shared / "story"))
+                self.assertFalse(os.path.lexists(merged / "retired"))
+                self.assertIn("Setup: 0 changes", self.setup_skills(spelled, checkout))
+
+    @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_blocked_skill_keeps_legacy_consumer_roots(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp).resolve()

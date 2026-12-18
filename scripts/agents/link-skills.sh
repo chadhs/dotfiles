@@ -6,7 +6,10 @@
 managed_skill_link() (
   # Use the same ASCII name rules as the Python audit in every locale.
   LC_ALL=C
-  destination=$(readlink "$1") || exit 1
+  # Compare the link the way setup does, so "//" or a trailing slash written
+  # under an earlier HOME spelling still matches.
+  read_root_link "$1" || exit 1
+  destination="$root_target"
   for part in "${1##*/}" "${destination##*/}"; do
     [ "${#part}" -le 64 ] || exit 1
     case "$part" in ''|-*|*-|*--*|*[!a-z0-9-]*) exit 1 ;; esac
@@ -46,7 +49,7 @@ skill_blocked(){
   name_listed "$1" "$blocked_skills"
 }
 
-# Read a root link into root_target, normalized like setup's os.path.abspath:
+# Read a root or skill link into root_target, normalized like os.path.abspath:
 # drop "." parts and repeated slashes.  Fail for spellings setup never
 # matches: relative targets, ".." parts, or exactly two leading slashes,
 # which abspath keeps.

@@ -442,6 +442,25 @@ class ManageSkillsTests(unittest.TestCase):
         self.assertTrue((self.merged / "council").samefile(self.shared / "council"))
         self.assertFalse(os.path.lexists(self.claude))
 
+    @unittest.skipIf(WINDOWS or os.geteuid() == 0, "POSIX permissions, which root ignores")
+    def test_unsearchable_installed_entries_do_not_stop_setup(self):
+        # Python before 3.13 raises while checking these entries.
+        outside = tempfile.TemporaryDirectory(prefix="locked skills ")
+        self.addCleanup(outside.cleanup)
+        locked = Path(outside.name).resolve() / "locked"
+        (locked / "synced").mkdir(parents=True)
+        (locked / "dotfiles").mkdir()
+        self.claude.mkdir(parents=True)
+        directory_link(self.claude / "synced", locked / "synced")
+        directory_link(self.home / "dotfiles", locked / "dotfiles")
+        self.merged.mkdir(parents=True)
+        directory_link(self.merged / "story", self.home / "dotfiles" / SHARED / "story")
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o755)
+        self.manage("audit", success=False)
+        self.manage("setup", success=False)
+        self.assertTrue((self.merged / "council").samefile(self.shared / "council"))
+
     def test_held_skill_defers_creating_a_missing_consumer_root(self):
         self.merged.mkdir(parents=True)
         self.gemini.mkdir(parents=True)

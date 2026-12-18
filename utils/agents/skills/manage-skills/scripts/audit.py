@@ -66,7 +66,7 @@ def link_target(path, *, absolute_only=False):
     # A symlink at ~/dotfiles can name this checkout too.  Handle both
     # legacy whole-directory links and current per-skill links.
     root = dest if dest in DEFAULT_SKILL_ROOTS else dest.parent
-    if root in DEFAULT_SKILL_ROOTS and root != SHARED and root.is_dir() and root.resolve() == SHARED:
+    if root in DEFAULT_SKILL_ROOTS and root != SHARED and os.path.isdir(root) and root.resolve() == SHARED:
         return SHARED / dest.relative_to(root)
     return dest
 
@@ -315,7 +315,7 @@ def audit(details):
     # paths or whole-directory symlinks doesn't create false conflicts.
     catalogs = {}
     synced = {path.resolve() for path in (CLAUDE / "synced", CLAUDE_HOME / "skills/synced")
-              if path.is_dir()}
+              if os.path.isdir(path)}
     for root in paths:
         by_name = defaultdict(set)
         for skill in scan(root, problems, synced):
