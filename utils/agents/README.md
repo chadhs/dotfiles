@@ -44,10 +44,11 @@ Setup uses the current checkout.  Pull updates separately.  It never
 runs the full [dotfiles installer](../../deploy.sh), installs packages,
 or changes Git or SSH settings.  It creates symlinks on macOS and Linux
 and directory junctions on Windows.  Local skills take precedence in
-`~/.agents/skills`.  Setup removes stale managed links and leaves real
-directories, foreign links, and custom search paths intact.  A nonzero
-exit means a conflict or other finding remains.  Inspect the final report
-before taking further action.
+`~/.agents/skills`.  Setup removes stale managed links, except while a
+skill source is held for repair, and leaves real directories, foreign
+links, and custom search paths intact.  A nonzero exit means a conflict
+or other finding remains.  Inspect the final report before taking
+further action.
 
 ## Developer workflow
 
@@ -323,7 +324,8 @@ The skill manager uses the same layout on macOS, Omarchy, and Windows.
 
 - For existing directories at `~/.claude/skills` or `~/.gemini/config/skills`,
   deployment adds individual links alongside package-managed skills.
-- Missing directories link to `~/.agents/skills`.  Deployment preserves
+- Missing directories link to `~/.agents/skills`.  While a skill source is
+  held for repair, deployment waits to create them.  Deployment preserves
   custom symlinks, so check their targets if skills are missing.
 
 T3 supplies the Antigravity ACP runtime.  The shared skills path works with
