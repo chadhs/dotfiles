@@ -26,11 +26,13 @@ stays local.  Neither mode authorizes publication or merging.  Keep all
 required tests, reviews, approvals, and waits.  Preserve the active review
 mode (default single independent review or opt-in [council](../council/SKILL.md)),
 reviewer selection, effort, and independence wherever those reviews apply.
-Acceleration alone never activates council.  Neither mode's model or
-reasoning choices apply to council reviewers.  Each keeps its roster entry
-and the [council effort order](../council/SKILL.md#select-reviewers).  Only
-an explicit user choice for council, a reviewer, or the whole story changes
-them.
+Acceleration alone never activates council.  Neither mode, its saved
+settings, nor an answer to swarm's model question changes a council
+reviewer's selection, model, or effort.  Only an explicit user choice for
+council or a reviewer changes a reviewer's model.  Reviewer effort follows
+the [council effort order](../council/SKILL.md#select-reviewers), where a
+story-wide effort also applies.  The default single review keeps story's
+reviewer rule: the implementing model unless the user names a review model.
 
 ## Apply machine preferences
 
@@ -57,20 +59,21 @@ Leave accounts, billing arrangements, and saved settings unchanged.
 
 Prioritize correctness and completeness over cost and elapsed time.
 
-**Confirm models first.**  When swarm starts and neither the user nor the
-saved `swarm` settings choose a model or effort, ask once before dispatch.
-Recommend the thread's current model and reasoning level.  Offer the
-strongest suitable catalog model at maximum supported reasoning as the
-alternative (GPT-6.3 Astra is an example), and invite any other catalog
-choice.  Ask only about the unset choices.  If the runtime doesn't report the
-thread's reasoning level, say so and recommend that model's default.  Apply
-the answer to unspecified swarm work for the rest of the operation, including
-when swarm resumes after a phase in another mode.  Don't ask again unless the
-user changes it.  In an unattended run with no one to answer, use the thread's
-current model and reasoning level and report that choice.
+**Confirm models first.**  At the start of a swarm operation, before any
+work, resolve the model and effort for the work swarm controls: phases with
+no explicit user model or effort.  Required reviewers are never swarm work.
+Apply explicit choices, then saved `swarm` settings, field by field.  If the
+model, the effort, or both remain unset, ask once about whichever is unset,
+covering every later phase of the operation.  Skip the question when swarm
+controls no unset choice, such as `swarm the review` with council active.
 
-Define what proves success and start
-as many useful independent assignments as capacity allows.  Have specialists
+- Recommend the thread's current model.  For effort, recommend the thread's current reasoning level if the chosen model supports it, otherwise that model's default.  Say so if the runtime doesn't report the thread's level.
+- Offer the strongest suitable catalog model at maximum supported reasoning (GPT-6.3 Astra is an example), or the chosen model's maximum when only effort is unset.  Omit this option when it matches the recommendation.  Invite any other catalog choice.
+- The answer is a swarm choice for this operation, including when swarm resumes after a phase in another mode.  It isn't a story-wide or council setting, and it expires with the operation.  Don't ask again during the operation; a later user choice replaces it.  Workers never ask.
+- In an unattended run (a scheduled task, delegated child, or headless run with no interactive user), fill only the unset choices with the thread's current model and reasoning level, or that model's default when the level isn't reported, and report the choice.
+
+Define what proves success and start as many useful independent
+assignments as capacity allows.  Have specialists
 explore alternatives, challenge assumptions independently, and look for
 missed cases.  Run additional passes in waves if needed.  Test competing
 claims against the source and seek independent scrutiny of the highest-risk

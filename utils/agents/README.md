@@ -203,7 +203,7 @@ you can also use `$accelerate swarm` or `$accelerate zerg`.
 
 | Mode | Example request | How the agent works |
 | --- | --- | --- |
-| `swarm` | `swarm plan story ABC-123` | Prioritizes getting it right, even at higher cost.  Asks once which model and reasoning level to use, recommending the thread's current ones and offering the strongest suitable model at maximum reasoning.  Then it explores alternatives in parallel and checks conclusions independently. |
+| `swarm` | `swarm plan story ABC-123` | Prioritizes getting it right, even at higher cost.  When a model or reasoning level isn't already chosen or saved, asks once at the start, recommending the thread's current ones and offering the strongest suitable model at maximum reasoning.  Then it explores alternatives in parallel and checks conclusions independently. |
 | `zerg` | `zerg fix PR 42 locally` | Prioritizes finishing quickly.  Splits work into small parallel assignments and uses fast models with fast mode or priority service when available. |
 
 Say `swarm it` or `zerg it` to switch for the rest of the current task
@@ -213,7 +213,7 @@ returns to zerg after the review and still leaves the merge to you.
 
 Explicit limits like `use only Neon` or `at most three workers`
 take precedence.  Both preserve the active review mode, council selection,
-each council reviewer's effort, account checks, and stopping point.
+each council reviewer's model and effort, account checks, and stopping point.
 Acceleration alone never activates council.
 A plan stays read-only and a local fix stays local.
 
@@ -302,8 +302,10 @@ describes the JSON format for manual configuration.
 
 Explicit task settings take precedence over `~/.agents/accelerate.json`
 (Windows `%USERPROFILE%\.agents\accelerate.json`).  Unset options use the
-mode's automatic choices.  Acceleration leaves the active review mode, council roster, and
-review requirements intact.  Missing preference files are valid defaults.
+mode's automatic choices, except that swarm asks once per operation for an
+unset model or effort (or uses the thread's current ones when unattended).
+Acceleration leaves the active review mode, council roster, each council
+reviewer's model and effort, and review requirements intact.  Missing preference files are valid defaults.
 
 ### Test the agent scripts
 
