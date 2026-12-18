@@ -75,13 +75,19 @@ already in the conversation.  In Codex you can also say
 | `plan story ABC-123` | Reads the issue and code, recommends decisions, and asks about material choices.  Makes no changes. | A plan you can steer. |
 | `start story ABC-123` | Implements, verifies, publishes a draft, gets one private independent review, and fixes valid findings. | The draft opens for you, even if CI is pending.  No reviewer requests. |
 | `full stop ABC-123` | Works through council, fixes, CI, and required approvals.  Never merges, enables auto-merge, or enters a merge queue. | The ready PR opens for you to merge or queue. |
-| `full send ABC-123` | Follows the same review process, then merges the reviewed revision under repository rules. | The merged PR opens after confirmation. |
+| `full send ABC-123` | Follows the same review process, merges the reviewed revision under repository rules, and runs [post-merge cleanup](skills/story/SKILL.md#clean-up-after-merge) on its own eligible worktree and branches. | The merged PR opens after confirmation. |
 
 For just a worktree, use `start story ABC-123, setup only`.  For changes to
 an approved plan, keep talking in the same thread.  For example, `keep the
 existing API and start story` uses that decision, and `take it to full stop`
 continues on the draft.  `full send, but leave the merge to me` means
 `full stop`.  A bare ticket mention or "looks good" doesn't raise autonomy.
+
+After a manual merge, say `cleanup worktrees` or `clean up worktrees`
+(optionally naming one PR) to reconcile eligible merged story worktrees in
+the current repository under [story's post-merge cleanup rules](skills/story/SKILL.md#clean-up-after-merge).
+Plans, drafts, `full stop`, `finish PR`, setup only, and read-only checks
+leave worktrees and branches intact.
 
 Choose models and effort by phase, for example `plan story ABC-123 with
 Astra high`, then `start story using Neon high for review`.  Preferences
@@ -161,7 +167,7 @@ branch's PR.  In Codex, try `$pull-requests check PR 42`.
 | `watch PR 42` | Read-only monitoring, even if CI fails. | The requested event or the first actionable update. |
 | `fix PR 42` | Fix current CI failures and review findings, verify, push, reply, resolve threads, and request eligible re-reviews. | One pass.  Preserve draft status and report new or pending work. |
 | `finish PR 42` | Run `full stop` on the existing PR.  Fix conflicts, CI failures, and review findings.  Repeat council, follow new feedback, and wait for approvals. | Open the PR for you to merge or queue, or report a genuine blocker. |
-| `full send PR 42` | Run the same readiness checks, then merge under repository rules. | Open the confirmed merged PR or report a blocker. |
+| `full send PR 42` | Run the same readiness checks, merge under repository rules, and clean up its eligible story worktree and branches. | Open the confirmed merged PR or report a blocker. |
 
 `address feedback` and `address PR feedback` still mean `fix PR`.
 `get this PR ready` and `babysit PR` mean `finish PR`.  Use `fix PR 42 locally` to stop

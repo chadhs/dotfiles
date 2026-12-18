@@ -35,4 +35,7 @@ no usable context, ask for a single starting point, such as the issue link.
 A catch-up request alone never authorizes resuming work.  Don't edit files,
 run tests, fetch, pull, rebase, push, change tickets or PRs, message anyone,
 start or stop watchers, clean up resources, or settle the conversation.
-Leave any action to a separate explicit instruction.
+Leave any action to a separate explicit instruction.  If merged story
+worktrees or branches appear to remain, you may flag them and suggest
+`clean up worktrees` ([story](../story/SKILL.md#clean-up-after-merge)),
+without deleting anything.
