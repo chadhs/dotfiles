@@ -271,10 +271,30 @@ class StorySkillsTests(unittest.TestCase):
             (home / ".agents/skills-local/mine").symlink_to(locked / "mine")
             locked.chmod(0)
 
+        def installed_locked_skill(home, checkout):
+            # An installed local skill whose folder becomes unsearchable is held.
+            local = home / ".agents/skills-local"
+            shutil.copytree(checkout / "utils/agents/skills/story", local / "mine")
+            text = (local / "mine/SKILL.md").read_text(encoding="utf-8")
+            (local / "mine/SKILL.md").write_text(text.replace("name: story", "name: mine"), encoding="utf-8")
+            for root in (".agents/skills", ".claude/skills"):
+                (home / root).mkdir(parents=True)
+            (home / ".agents/skills/mine").symlink_to(local / "mine")
+            (home / ".claude/skills/mine").symlink_to(home / ".agents/skills/mine")
+            (local / "mine").chmod(0)
+
+        def double_slash(home, checkout):
+            # abspath keeps two leading slashes, so setup treats this spelling as custom.
+            (home / ".agents").mkdir()
+            (home / ".agents/skills").symlink_to(f"/{checkout}/utils/agents/skills")
+
         def dotted_alias(home, checkout):
             (home / "dotfiles").symlink_to(checkout)
             (home / ".agents").mkdir()
             (home / ".agents/skills").symlink_to(f"{home}/./dotfiles//utils/agents/skills/.")
+            # A consumer already linked to the merge directory, spelled loosely.
+            (home / ".claude").mkdir()
+            (home / ".claude/skills").symlink_to(f"{home}/.agents/./skills/")
 
         def logical_checkout(home, checkout):
             # Setup only knows the physical checkout, so a logical spelling stays custom.
@@ -306,10 +326,12 @@ class StorySkillsTests(unittest.TestCase):
             (consumer_dependency, "story", None, 1),
             (dotted_alias, None, None, 0),
             (logical_checkout, None, "custom skills link", 1),
+            (double_slash, None, "custom skills link", 1),
         ]
         if os.geteuid() != 0:
             # Permissions do not restrict root.
             cases += [(locked_link, "mine", None, 1),
+                      (installed_locked_skill, "mine", None, 1),
                       (unreadable_definition, "story", None, 1),
                       (unsearchable_catalog, None, "could not verify skill sources", 1)]
         for fixture, held, warning, status in cases:
@@ -326,7 +348,7 @@ class StorySkillsTests(unittest.TestCase):
                     shutil.copytree(SKILLS, checkout / "utils/agents/skills")
                     fixture(home, checkout)
                     local = home / ".agents/skills-local"
-                    for folder in (local, home / "locked"):
+                    for folder in (local, local / "mine", home / "locked"):
                         self.addCleanup(lambda f=folder: os.path.isdir(f) and f.chmod(0o755))
                     if installer == "deploy":
                         result = deploy_skills(home, checkout)
@@ -342,8 +364,8 @@ class StorySkillsTests(unittest.TestCase):
                         # A held skill is still a finding, but nothing is left to change.
                         report = self.setup_skills(home, checkout, expected=status)
                         self.assertIn("Setup: 0 changes", report)
-                    for folder in (local, home / "locked"):
-                        if os.path.isdir(folder):
+                    for folder in (local, local / "mine", home / "locked"):
+                        if os.path.lexists(folder) and not folder.is_symlink():
                             folder.chmod(0o755)
                 self.assertEqual(layouts[0], layouts[1])
                 if fixture is held_override:

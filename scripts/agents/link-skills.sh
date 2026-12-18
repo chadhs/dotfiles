@@ -46,13 +46,17 @@ skill_blocked(){
   name_listed "$1" "$blocked_skills"
 }
 
-# Recognize a whole-catalog link left by older installers.  Accept only the
-# spellings setup accepts: the checkout itself, its path through a linked
-# HOME, or ~/dotfiles when that names this checkout.  Relative targets and
-# other aliases stay custom.
-legacy_root_link(){
+# Read a root link into root_target, normalized like setup's os.path.abspath:
+# drop "." parts and repeated slashes.  Fail for spellings setup never
+# matches: relative targets, ".." parts, or exactly two leading slashes,
+# which abspath keeps.
+read_root_link(){
   root_target=$(readlink "$1") || return 1
-  # Normalize like setup's os.path.abspath: drop "." parts and repeated slashes.
+  case "$root_target" in
+    //|//[!/]*|*/../*|*/..) return 1 ;;
+    /*) ;;
+    *) return 1 ;;
+  esac
   while :; do
     case "$root_target" in
       *//*) root_target="${root_target%%//*}/${root_target#*//}" ;;
@@ -62,10 +66,15 @@ legacy_root_link(){
       *) break ;;
     esac
   done
+}
+
+# Recognize a whole-catalog link left by older installers.  Accept only the
+# spellings setup accepts: the physical checkout, its path through a linked
+# HOME, or ~/dotfiles when that names this checkout.  Other aliases stay custom.
+legacy_root_link(){
+  read_root_link "$1" || return 1
   case "$root_target" in
-    # Setup only knows the physical checkout.  Other spellings follow below.
     "$physical_shared") return 0 ;;
-    */../*|*/..) return 1 ;;
     "$HOME"/*)
       [ "$physical_home/${root_target#"$HOME"/}" != "$physical_shared" ] || return 0 ;;
   esac
@@ -216,8 +225,7 @@ sync_skill_target(){
       rm -f "$target"
     done
   elif [ -L "$target_dir" ]; then
-    root_target=$(readlink "$target_dir")
-    if [ "${root_target%/}" = "$dest" ]; then
+    if read_root_link "$target_dir" && [ "$root_target" = "$dest" ]; then
       :
     elif legacy_root_link "$target_dir"; then
       # A blocked override may still resolve through the legacy root.

@@ -81,12 +81,13 @@ def managed_target(path):
     dest = link_target(path, absolute_only=True)
     if dest is None or not valid_skill_name(dest.name) or not valid_skill_name(path.name):
         return None
-    if not dest.is_dir() and dest.name != path.name:
+    # os.path never raises, unlike pathlib before Python 3.13 on EACCES.
+    if not os.path.isdir(dest) and dest.name != path.name:
         return None
     if dest.parent in DEFAULT_SKILL_ROOTS and not os.path.lexists(HOME / "dotfiles"):
         return dest
     if dest.parent in (SHARED, LOCAL, DRAFTS):
-        if os.path.lexists(dest) and not (dest / "SKILL.md").is_file():
+        if os.path.lexists(dest) and not os.path.isfile(dest / "SKILL.md"):
             return None
         return dest
     if path.parent in (CLAUDE, AGY) and dest.parent == MERGED:
@@ -181,6 +182,10 @@ def entries(root, problems, broken=None):
             if is_link(root) or root.exists():
                 problems.add(f"{display(root)} is not a usable directory.  Inspect its target.")
             return
+        # Without search permission every child looks missing, and its links
+        # stale.  Python before 3.13 raises on each child instead.
+        if not os.access(root, os.R_OK | os.X_OK):
+            raise PermissionError(root)
         children = sorted(root.iterdir())
     except OSError:
         problems.add(f"Cannot list {display(root)}.  Check directory permissions.")
@@ -352,7 +357,7 @@ def audit(details):
             return "shared"
         if "/omarchy/default/agents/skills/" in skill.path.as_posix():
             return "OS"
-        if (skill.path.parent / ".managed-by-omacal").is_file():
+        if os.path.isfile(skill.path.parent / ".managed-by-omacal"):
             return "app"
         return "other"
 
