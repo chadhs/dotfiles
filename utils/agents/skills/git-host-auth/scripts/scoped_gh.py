@@ -110,6 +110,18 @@ def checkout_remote(env, remote, host, *, root=None, primary=None):
     return push_alias, push_port, repo
 
 
+def is_system_ssh(program):
+    if program in ("ssh", "ssh.exe"):
+        return True
+    candidate = Path(program)
+    if not candidate.is_absolute():
+        return False
+    try:
+        return os.path.samefile(candidate, tool("ssh"))
+    except (OSError, ScopeError):
+        return False
+
+
 def ssh_options(env, cwd=None):
     result = probe(["git", "config", "--show-scope", "-z", "--get", "core.sshCommand"],
                    env, cwd, ok=(0, 1))
@@ -120,7 +132,7 @@ def ssh_options(env, cwd=None):
     # Never pass a Git command string to the shell.  Support the existing key selection
     # and SSH config files, and stop on wrappers or options we cannot reproduce.
     words = shlex.split(command)
-    require(words and words[0] in ("ssh", "ssh.exe"), "Unsupported SSH program.")
+    require(words and is_system_ssh(words[0]), "Unsupported SSH program.")
     options = []
     for i in range(1, len(words), 2):
         flag, value = words[i], words[i + 1] if i + 1 < len(words) else ""
@@ -165,30 +177,48 @@ def ssh_login(env, alias, port, host):
     return greeting[1].decode()
 
 
-def load_token(env, directory, host, *, explicit):
-    # Return only the source path and token variables over a private pipe.  The loader cannot
-    # redirect gh through a different PATH, host, repository, or configuration.
-    names = ("DIRENV_FILE", "GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN")
-    project = "import json,os,sys; json.dump([os.getenv(k,'') for k in sys.argv[1:]],sys.stdout)"
-    result = probe(["direnv", "exec", str(directory), sys.executable, "-IB", "-c", project, *names], env)
-    values = json.loads(result.stdout)
-    require(isinstance(values, list) and len(values) == len(names) and all(isinstance(v, str) for v in values),
-            "Invalid credential loader response.")
-    loaded = Path(values[0])
+def load_credentials(env, directory, host, *, explicit):
+    # Read only the source path and credential variables from direnv's JSON export.
+    # The loader cannot redirect gh through a different PATH, host, or repository.
+    loader_env = {**env, "HOME": str(Path.home())} if os.name == "nt" and not env.get("HOME") else env
+    result = probe(["direnv", "export", "json"], loader_env, cwd=directory)
+    raw = result.stdout.strip()
+    values = json.loads(raw) if raw else {}
+    require(isinstance(values, dict), "Invalid credential loader response.")
+
+    def field(name):
+        value = values.get(name)
+        require(value is None or isinstance(value, str), "Invalid credential loader response.")
+        return value or ""
+
+    loaded_raw = field("DIRENV_FILE")
+    require(loaded_raw, "direnv did not load the intended scope.  Check its approval and dotenv settings.")
+    loaded = Path(loaded_raw)
     roots = (directory,) if explicit else (directory, *directory.parents)
     require(loaded.is_absolute() and loaded.name in (".envrc", ".env")
             and loaded.parent.resolve(strict=True) in roots,
             "direnv did not load the intended scope.  Check its approval and dotenv settings.")
+    public = (field("GH_TOKEN"), field("GITHUB_TOKEN"))
+    enterprise = (field("GH_ENTERPRISE_TOKEN"), field("GITHUB_ENTERPRISE_TOKEN"))
+    config_dir = field("GH_CONFIG_DIR")
     if host in ("github.com", "github.localhost") or host.endswith(".ghe.com"):
-        key, selected, other = "GH_TOKEN", values[1:3], values[3:]
+        key, selected, other = "GH_TOKEN", public, enterprise
     else:
-        key, selected, other = "GH_ENTERPRISE_TOKEN", values[3:], values[1:3]
+        key, selected, other = "GH_ENTERPRISE_TOKEN", enterprise, public
     tokens = set(filter(None, selected))
-    require(tokens, "No project token for the intended host.  Check the approved direnv scope.")
-    require(len(tokens) == 1 and not any(other), "Conflicting tokens in the selected scope.")
-    token = tokens.pop()
-    require(not any(c.isspace() for c in token), "Invalid project token.")
-    return key, token
+    if tokens:
+        require(len(tokens) == 1 and not any(other) and not config_dir,
+                "Conflicting credentials in the selected scope.")
+        token = tokens.pop()
+        require(not any(c.isspace() for c in token), "Invalid project token.")
+        return {key: token}, token
+    require(not any(other), "No project token for the intended host.  Check the approved direnv scope.")
+    if config_dir:
+        path = Path(config_dir)
+        require(path.is_absolute() and path.is_dir(),
+                "Invalid GH_CONFIG_DIR in the selected scope.")
+        return {"GH_CONFIG_DIR": str(path.resolve(strict=True))}, None
+    raise ScopeError("No project credentials for the intended host.  Check the approved direnv scope.")
 
 
 # No aliases, extensions, login/config commands, implicit pushes, or arbitrary hosts.
@@ -323,10 +353,11 @@ def main(argv):
     operation = args.command[1:]
     command = None if operation == ["check"] else bind_command(operation, host, repo)
     expected = ssh_login(env, alias, port, host)
-    key, token = load_token(env, directory, host, explicit=args.env_dir is not None)
+    credentials, token = load_credentials(env, directory, host, explicit=args.env_dir is not None)
     with tempfile.TemporaryDirectory(prefix="scoped-gh-") as config:
-        env.update({key: token}, GH_HOST=host, GH_REPO=f"{host}/{repo}", GH_CONFIG_DIR=config,
+        env.update(GH_HOST=host, GH_REPO=f"{host}/{repo}", GH_CONFIG_DIR=config,
                    GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1", GH_TELEMETRY="0")
+        env.update(credentials)
         login = probe(["gh", "api", "--hostname", host, "user", "--jq", ".login"], env, root)
         require(login.stdout.strip().lower() == expected.lower().encode(),
                 "The GitHub CLI login does not match the SSH account.  Repository access stopped.")
@@ -338,7 +369,9 @@ def main(argv):
             command = resolve_command(json.loads(listing.stdout), operation[2], host)
         result = subprocess.run([tool("gh"), *command], env=env, cwd=root, capture_output=True)
         for stream, data in ((sys.stdout, result.stdout), (sys.stderr, result.stderr)):
-            stream.buffer.write(data.replace(token.encode(), b"[redacted]"))
+            if token:
+                data = data.replace(token.encode(), b"[redacted]")
+            stream.buffer.write(data)
         return result.returncode
 
 
