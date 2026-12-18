@@ -26,7 +26,11 @@ stays local.  Neither mode authorizes publication or merging.  Keep all
 required tests, reviews, approvals, and waits.  Preserve the active review
 mode (default single independent review or opt-in [council](../council/SKILL.md)),
 reviewer selection, effort, and independence wherever those reviews apply.
-Acceleration alone never activates council.
+Acceleration alone never activates council.  Neither mode's model or
+reasoning choices apply to council reviewers.  Each keeps its roster entry
+and the [council effort order](../council/SKILL.md#select-reviewers).  Only
+an explicit user choice for council, a reviewer, or the whole story changes
+them.
 
 ## Apply machine preferences
 
@@ -51,9 +55,21 @@ Leave accounts, billing arrangements, and saved settings unchanged.
 
 ## Swarm
 
-Prioritize correctness and completeness over cost and elapsed time.  Use
-the strongest suitable models at maximum supported reasoning for unspecified
-work.  GPT-6.3 Astra is an example.  Define what proves success and start
+Prioritize correctness and completeness over cost and elapsed time.
+
+**Confirm models first.**  When swarm starts and neither the user nor the
+saved `swarm` settings choose a model or effort, ask once before dispatch.
+Recommend the thread's current model and reasoning level.  Offer the
+strongest suitable catalog model at maximum supported reasoning as the
+alternative (GPT-6.3 Astra is an example), and invite any other catalog
+choice.  Ask only about the unset choices.  If the runtime doesn't report the
+thread's reasoning level, say so and recommend that model's default.  Apply
+the answer to unspecified swarm work for the rest of the operation, including
+when swarm resumes after a phase in another mode.  Don't ask again unless the
+user changes it.  In an unattended run with no one to answer, use the thread's
+current model and reasoning level and report that choice.
+
+Define what proves success and start
 as many useful independent assignments as capacity allows.  Have specialists
 explore alternatives, challenge assumptions independently, and look for
 missed cases.  Run additional passes in waves if needed.  Test competing

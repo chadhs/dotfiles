@@ -203,7 +203,7 @@ you can also use `$accelerate swarm` or `$accelerate zerg`.
 
 | Mode | Example request | How the agent works |
 | --- | --- | --- |
-| `swarm` | `swarm plan story ABC-123` | Prioritizes getting it right, even at higher cost.  Uses the strongest suitable models at maximum reasoning, explores alternatives in parallel, and checks conclusions independently. |
+| `swarm` | `swarm plan story ABC-123` | Prioritizes getting it right, even at higher cost.  Asks once which model and reasoning level to use, recommending the thread's current ones and offering the strongest suitable model at maximum reasoning.  Then it explores alternatives in parallel and checks conclusions independently. |
 | `zerg` | `zerg fix PR 42 locally` | Prioritizes finishing quickly.  Splits work into small parallel assignments and uses fast models with fast mode or priority service when available. |
 
 Say `swarm it` or `zerg it` to switch for the rest of the current task
@@ -213,7 +213,8 @@ returns to zerg after the review and still leaves the merge to you.
 
 Explicit limits like `use only Neon` or `at most three workers`
 take precedence.  Both preserve the active review mode, council selection,
-account checks, and stopping point.  Acceleration alone never activates council.
+each council reviewer's effort, account checks, and stopping point.
+Acceleration alone never activates council.
 A plan stays read-only and a local fix stays local.
 
 Antigravity has a built-in `swarm`.  Say `accelerate using swarm` to select
