@@ -46,16 +46,23 @@ skill_blocked(){
   name_listed "$1" "$blocked_skills"
 }
 
-# Recognize a whole-catalog link left by older installers.  Accept an absolute
-# alias of the checkout, such as ~/dotfiles, like setup does.  Relative
-# targets stay custom.
+# Recognize a whole-catalog link left by older installers.  Accept only the
+# spellings setup accepts: the checkout itself, its path through a linked
+# HOME, or ~/dotfiles when that names this checkout.  Relative targets and
+# other aliases stay custom.
 legacy_root_link(){
   root_target=$(readlink "$1") || return 1
   root_target="${root_target%/}"
   case "$root_target" in
     "$shared"|"$physical_shared") return 0 ;;
-    /*) [ -d "$root_target" ] || return 1
-        [ "$(CDPATH='' cd -P -- "$root_target" 2>/dev/null && pwd -P)" = "$physical_shared" ] ;;
+    */../*|*/..) return 1 ;;
+    "$HOME"/*)
+      [ "$physical_home/${root_target#"$HOME"/}" != "$physical_shared" ] || return 0 ;;
+  esac
+  case "$root_target" in
+    "$HOME/dotfiles/utils/agents/skills"|"$physical_home/dotfiles/utils/agents/skills")
+      [ -d "$root_target" ] || return 1
+      [ "$(CDPATH='' cd -P -- "$root_target" 2>/dev/null && pwd -P)" = "$physical_shared" ] ;;
     *) return 1 ;;
   esac
 }
@@ -80,6 +87,8 @@ check_skill_sources() (
     python3 -IB "$scripts/links.py" >&2 || exit 1
     ready=1
   }
+  # Setup cannot verify anything without its own definition either.
+  [ -f "$shared/manage-skills/SKILL.md" ] || exit 1
   for source_root in "$shared" "$local_dir"; do
     # Setup cannot list an unreadable catalog either.  Never prune its links.
     if [ -d "$source_root" ] && { [ ! -r "$source_root" ] || [ ! -x "$source_root" ]; }; then
@@ -99,7 +108,7 @@ check_skill_sources() (
         :
       elif [ ! -d "$source" ]; then
         continue
-      elif [ ! -f "$source/SKILL.md" ]; then
+      elif [ ! -f "$source/SKILL.md" ] || [ ! -r "$source/SKILL.md" ]; then
         # Match setup: never replace a working link with an incomplete skill.
         :
       elif [ -L "$source" ] || [ -L "$source/SKILL.md" ]; then

@@ -19,15 +19,21 @@ RETIRED = ("start-story", "finish-story", "address-feedback", "babysit-pr",
 REPLACEMENTS = ("story", "pull-requests", "accelerate", "manage-skills")
 
 
-def deploy_skills(home, checkout=None):
+def deploy_skills(home, checkout=None, path=os.defpath):
     # Source the same functions as deploy.sh without running the installer.
     return subprocess.run(
         ["sh", "-eu", "-c", 'fail(){ echo "$1" >&2; exit 1; }\nwarn(){ echo "$1" >&2; }\n'
          '. "$1"\nlink_agent_skills', "sh", ROOT / "scripts/agents/link-skills.sh"],
         cwd=home, check=True, timeout=15,
-        env={"HOME": str(home), "DOTFILES_ROOT": str(checkout or home / "dotfiles"), "PATH": os.defpath},
+        env={"HOME": str(home), "DOTFILES_ROOT": str(checkout or home / "dotfiles"), "PATH": path},
         capture_output=True, text=True,
     )
+
+
+def add_manager(shared):
+    """Deploy, like setup, verifies nothing without the manage-skills definition."""
+    (shared / "manage-skills").mkdir(parents=True, exist_ok=True)
+    (shared / "manage-skills/SKILL.md").touch()
 
 
 def snapshot(root):
@@ -90,6 +96,7 @@ class StorySkillsTests(unittest.TestCase):
             for folder in (other, retired, shared / "current"):
                 folder.mkdir(parents=True)
                 (folder / "SKILL.md").touch()
+            add_manager(shared)
             roots = (home / ".agents/skills", home / ".claude/skills", home / ".gemini/config/skills")
             for root in roots:
                 root.mkdir(parents=True)
@@ -114,6 +121,7 @@ class StorySkillsTests(unittest.TestCase):
             parent = home / ".agents"
             parent.mkdir()
             (parent / "skills").write_text("local file", encoding="utf-8")
+            add_manager(home / "dotfiles/utils/agents/skills")
             result = deploy_skills(home)
             self.assertIn("custom skills file", result.stderr)
             self.assertFalse(os.path.lexists(parent / "skills-local"))
@@ -206,6 +214,44 @@ class StorySkillsTests(unittest.TestCase):
                 (home / name).parent.mkdir(parents=True)
                 (home / name).symlink_to(f"{legacy}/")
 
+        def other_alias(home, checkout):
+            # Setup only recognizes ~/dotfiles, so both installers keep this alias.
+            (home / "myskills").symlink_to(checkout / "utils/agents/skills")
+            for name in (".agents/skills", ".claude/skills"):
+                (home / name).parent.mkdir(parents=True)
+                (home / name).symlink_to(home / "myskills")
+
+        def missing_manager(home, checkout):
+            shared = checkout / "utils/agents/skills"
+            (shared / "manage-skills/SKILL.md").rename(shared / "manage-skills/SKILL.md.off")
+            (home / ".agents/skills").mkdir(parents=True)
+            (home / ".agents/skills/story").symlink_to(shared / "story")
+
+        def unreadable_definition(home, checkout):
+            shared = checkout / "utils/agents/skills"
+            (home / ".agents/skills").mkdir(parents=True)
+            (home / ".agents/skills/story").symlink_to(shared / "story")
+            override = home / ".agents/skills-local/story"
+            shutil.copytree(shared / "story", override)
+            (override / "SKILL.md").chmod(0)
+
+        def installed_dependency(home, checkout):
+            shared = checkout / "utils/agents/skills"
+            (home / ".agents/skills").mkdir(parents=True)
+            (home / ".agents/skills/story").symlink_to(shared / "story")
+            override = home / ".agents/skills-local/story"
+            override.mkdir(parents=True)
+            (override / "SKILL.md").symlink_to(home / ".agents/skills/story/SKILL.md")
+
+        def unsearchable_catalog(home, checkout):
+            local = home / ".agents/skills-local"
+            shutil.copytree(checkout / "utils/agents/skills/story", local / "mine")
+            text = (local / "mine/SKILL.md").read_text(encoding="utf-8")
+            (local / "mine/SKILL.md").write_text(text.replace("name: story", "name: mine"), encoding="utf-8")
+            (home / ".agents/skills").mkdir(parents=True)
+            (home / ".agents/skills/mine").symlink_to(local / "mine")
+            local.chmod(0o444)  # listable but not searchable
+
         def layout(home):
             state = {}
             for name in (".agents", ".claude", ".gemini", ".gemini/config",
@@ -220,29 +266,72 @@ class StorySkillsTests(unittest.TestCase):
                     state[name] = path.exists()
             return state
 
-        for fixture, held in ((held_override, True), (node_modules, False), (dotfiles_alias, False)):
+        # fixture, held name, deploy warning, setup status once deploy has run
+        cases = [
+            (held_override, "story", None, 1),
+            (node_modules, None, None, 0),
+            (dotfiles_alias, None, None, 0),
+            (other_alias, None, "custom skills link", 1),
+            (missing_manager, None, "could not verify skill sources", 1),
+            (installed_dependency, "story", None, 1),
+        ]
+        if os.geteuid() != 0:
+            # Permissions do not restrict root.
+            cases += [(unreadable_definition, "story", None, 1),
+                      (unsearchable_catalog, None, "could not verify skill sources", 1)]
+        for fixture, held, warning, status in cases:
             with self.subTest(fixture=fixture.__name__), tempfile.TemporaryDirectory() as tmp:
                 layouts = []
                 for installer in ("deploy", "setup"):
                     home = Path(tmp).resolve() / installer
-                    checkout = home / ("src/dotfiles" if fixture is dotfiles_alias else "dotfiles")
+                    aliased = fixture in (dotfiles_alias, other_alias)
+                    checkout = home / ("src/dotfiles" if aliased else "dotfiles")
                     shutil.copytree(SKILLS, checkout / "utils/agents/skills")
                     fixture(home, checkout)
+                    local = home / ".agents/skills-local"
+                    self.addCleanup(lambda folder=local: folder.is_dir() and folder.chmod(0o755))
                     if installer == "deploy":
                         result = deploy_skills(home, checkout)
-                        self.assertNotIn("custom skills", result.stderr)
-                        self.assertEqual("agent skill story" in result.stderr, held)
+                        if warning:
+                            self.assertIn(warning, result.stderr)
+                        else:
+                            self.assertNotIn("custom skills", result.stderr)
+                        self.assertEqual(f"agent skill {held} " in result.stderr, bool(held))
                     else:
                         self.setup_skills(home, checkout, expected=None)
                     layouts.append(layout(home))
                     if installer == "deploy":
                         # A held skill is still a finding, but nothing is left to change.
-                        report = self.setup_skills(home, checkout, expected=1 if held else 0)
+                        report = self.setup_skills(home, checkout, expected=status)
                         self.assertIn("Setup: 0 changes", report)
+                    if local.is_dir():
+                        local.chmod(0o755)
                 self.assertEqual(layouts[0], layouts[1])
-                if held:
+                if fixture is held_override:
                     self.assertFalse(os.path.lexists(home / ".claude"))
                     self.assertIn("retired-skill", layouts[0][".agents/skills"])
+
+    @unittest.skipIf(os.name == "nt", "POSIX deployment only")
+    def test_deploy_changes_nothing_when_python_cannot_check_linked_sources(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            shutil.copytree(SKILLS, home / "dotfiles/utils/agents/skills")
+            deploy_skills(home)
+            bin_dir = home / "bin"
+            bin_dir.mkdir()
+            (bin_dir / "python3").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+            (bin_dir / "python3").chmod(0o755)
+            local = home / ".agents/skills-local"
+            (home / "override.md").write_text((SKILLS / "story/SKILL.md").read_text(encoding="utf-8"),
+                                              encoding="utf-8")
+            (local / "story").mkdir(parents=True)
+            (local / "story/SKILL.md").symlink_to(home / "override.md")
+            (home / "dotfiles/utils/agents/skills/fresh-skill").mkdir()
+            (home / "dotfiles/utils/agents/skills/fresh-skill/SKILL.md").touch()
+            before = snapshot(home / ".agents/skills")
+            result = deploy_skills(home, path=f"{bin_dir}{os.pathsep}{os.defpath}")
+            self.assertIn("could not verify skill sources", result.stderr)
+            self.assertEqual(snapshot(home / ".agents/skills"), before)
 
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_setup_and_deploy_share_a_live_checkout_under_a_home_alias(self):
@@ -578,6 +667,7 @@ class StorySkillsTests(unittest.TestCase):
         original, moved = home / "dotfiles", home / "relocated checkout"
         (original / relative).mkdir(parents=True)
         (original / relative / "SKILL.md").touch()
+        add_manager(original / relative.parent)
         roots = (home / ".agents/skills", home / ".claude/skills", home / ".gemini/config/skills")
         for root in roots:
             root.mkdir(parents=True)
@@ -603,6 +693,7 @@ class StorySkillsTests(unittest.TestCase):
                 consumers = [home / ".claude/skills", home / ".gemini/config/skills"]
                 foreign = home / "package"
                 foreign.mkdir()
+                add_manager(shared)
                 local_names = ("address-feedback", "pr-follow-up") if overrides else ()
                 foreign_names = ("babysit-pr", "swarm") if overrides else ()
                 # Retiring a shared name must not remove someone else's copy.
