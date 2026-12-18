@@ -35,6 +35,7 @@ o.bind("XF86AudioLowerVolume", nil, volume_feedback, { locked = true, repeating 
 o.rebind("SUPER + SPACE", "Vicinae", "vicinae toggle")
 
 o.rebind("SUPER + ALT + SPACE", "Omarchy menu", "omarchy-menu toggle")
+o.bind("CTRL + ALT + SPACE", "Toggle OmaCal dropdown", "omarchy-shell shell toggle omacal.upcoming {}")
 
 hl.layer_rule({ match = { namespace = "vicinae" }, no_anim = true })
 
