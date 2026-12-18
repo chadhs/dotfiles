@@ -5,54 +5,23 @@ import os
 from pathlib import Path
 import re
 import shutil
-import stat
-import subprocess
 import sys
 import tempfile
 import unittest
+from urllib.parse import unquote, urlsplit
 
-
-ROOT = Path(__file__).resolve().parents[3]
-SHARED = Path("utils/agents/skills")
-WINDOWS = os.name == "nt"
-POWERSHELL = shutil.which("pwsh")
-
-
-def directory_link(link, target):
-    if WINDOWS:
-        # Junctions work without administrator rights or Developer Mode.
-        subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(link), str(target)],
-                       check=True, stdout=subprocess.DEVNULL)
-    else:
-        link.symlink_to(target, target_is_directory=True)
-
-
-def remove_link(link):
-    if WINDOWS:
-        link.rmdir()
-    else:
-        link.unlink()
-
-
-def snapshot(root):
-    """Include links and their targets without following dangling or directory links."""
-    files = {}
-    pending = [root]
-    while pending:
-        for path in pending.pop().iterdir():
-            info = path.lstat()
-            if path.is_symlink() or (WINDOWS and info.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT):
-                content = os.readlink(path)
-            elif path.is_dir():
-                pending.append(path)
-                content = None
-            else:
-                content = path.read_bytes()
-            files[path.relative_to(root)] = info.st_mode, info.st_mtime_ns, content
-    return files
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+from _skill_fixtures import (
+    POWERSHELL, ROOT, SHARED, WINDOWS, dangling_link, directory_link, home_env, minimal_checkout,
+    remove_link, run_manage, skill, snapshot,
+)
 
 
 class AuditSkillsTests(unittest.TestCase):
+    skill = staticmethod(skill)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="skill audit ")
         self.addCleanup(tmp.cleanup)
@@ -63,11 +32,14 @@ class AuditSkillsTests(unittest.TestCase):
         self.local = self.home / ".agents/skills-local"
         self.merged = self.home / ".agents/skills"
         self.consumers = [self.home / ".claude/skills", self.home / ".gemini/config/skills"]
-        for file in ("scripts/doctor.sh", "scripts/agents/check-skills.sh", "scripts/profile.sh", "windows/doctor.ps1",
-                     SHARED / "council/SKILL.md", SHARED / "council/assets/defaults.json"):
+        files = (
+            "scripts/doctor.sh", "scripts/agents/check-skills.sh",
+            "scripts/profile.sh", "windows/doctor.ps1",
+        )
+        for file in files:
             (self.repo / file).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / file, self.repo / file)
-        shutil.copytree(ROOT / SHARED / "manage-skills", self.shared / "manage-skills")
+        minimal_checkout(self.repo, names=())
         self.local.mkdir(parents=True)
         self.merged.mkdir()
         self.skill(self.shared, "guide", "Shared sample")
@@ -81,14 +53,6 @@ class AuditSkillsTests(unittest.TestCase):
             for launcher in ("python3", "python"):
                 (self.bin / launcher).symlink_to(sys.executable)
 
-    def skill(self, root, name, description):
-        directory = root / name
-        directory.mkdir(parents=True)
-        (directory / "SKILL.md").write_text(
-            f"---\nname: {name}\ndescription: {description}\n---\n\nPrivate skill body.\n",
-            encoding="utf-8",
-        )
-
     def link(self, whole_roots=False):
         sources = {p.name: p for root in (self.shared, self.local) for p in root.iterdir()}
         for name, src in sources.items():
@@ -100,17 +64,23 @@ class AuditSkillsTests(unittest.TestCase):
             else:
                 consumer.mkdir()
                 for name, src in sources.items():
-                    directory_link(consumer / name, src if src.parent == self.shared else self.merged / name)
+                    target = src if src.parent == self.shared else self.merged / name
+                    directory_link(consumer / name, target)
+
+    def write_stub(self, path, body):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
+        path.chmod(0o755)
+
+    def write_t3_instances(self, instances, encoding="utf-8"):
+        path = self.home / ".t3/userdata/settings.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"providerInstances": instances}), encoding=encoding)
 
     def audit(self, *args, expected=0, powershell=False, **settings):
         # An allowlist keeps host-specific agent configuration out of every run.
-        env = dict(HOME=str(self.home), USERPROFILE=str(self.home), XDG_CONFIG_HOME=str(self.home / ".config"),
-                   TMPDIR=str(self.root), PATH=str(self.bin))
-        if WINDOWS:
-            for key in ("SystemRoot", "PATHEXT", "WINDIR", "COMSPEC"):
-                if key in os.environ:
-                    env[key] = os.environ[key]
-            env.update(HOME=str(self.root / "wrong home"), TEMP=str(self.root), TMP=str(self.root))
+        env = home_env(self.home, self.root, path=self.bin)
+        command = None
         if powershell:
             # PowerShell writes StartupProfileData-NonInteractive under its startup
             # profile on Windows.  Switch to the monitored profile only for the audit.
@@ -127,20 +97,19 @@ class AuditSkillsTests(unittest.TestCase):
             command = [POWERSHELL, "-NoProfile", "-NonInteractive", "-Command",
                        "$env:HOME = $env:AUDIT_HOME; $env:USERPROFILE = $env:AUDIT_PROFILE; "
                        "& $env:AUDIT_SCRIPT -Skills", *args, "; exit $LASTEXITCODE"]
-        elif WINDOWS:
-            command = [sys.executable, "-IB", "-X", "utf8",
-                       self.shared / "manage-skills/scripts/manage.py", "audit", *args]
-        else:
+        elif not WINDOWS:
             command = ["sh", self.repo / "scripts/doctor.sh", "--skills", *args]
         env.update(settings)
         before = snapshot(self.root)
-        result = subprocess.run(
-            command,
-            cwd=self.root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, encoding="utf-8", timeout=30,
+        target, extra = (
+            (command, ()) if command is not None
+            else (self.shared / "manage-skills/scripts/manage.py", ("audit", *args))
         )
+        result = run_manage(target, *extra, env=env, cwd=self.root)
         after = snapshot(self.root)
-        changed = sorted(str(p) for p in before.keys() | after.keys() if before.get(p) != after.get(p))
+        changed = sorted(
+            str(p) for p in before.keys() | after.keys() if before.get(p) != after.get(p)
+        )
         self.assertFalse(changed, f"Audit changed {len(changed)} paths: {changed[:20]}")
         self.assertEqual(result.returncode, expected, result.stdout)
         self.assertNotIn("Private skill body", result.stdout)
@@ -168,29 +137,22 @@ class AuditSkillsTests(unittest.TestCase):
     def test_powershell_falls_back_when_python_is_an_inactive_alias(self):
         self.link()
         (self.bin / "python").unlink()
-        for launcher, body in (
-            ("python", 'echo startup > "$TMPDIR/launcher-scratch"\nexit 49'),
-            ("py", 'test "$1" = "-3" || exit 1\nshift\nexec python3 "$@"'),
-        ):
-            path = self.bin / launcher
-            path.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
-            path.chmod(0o755)
+        self.write_stub(self.bin / "python", 'echo startup > "$TMPDIR/launcher-scratch"\nexit 49')
+        self.write_stub(self.bin / "py", 'test "$1" = "-3" || exit 1\nshift\nexec python3 "$@"')
         self.assertIn("Shared sample", self.audit("-Details", powershell=True))
 
     def test_unicode_and_windows_line_endings(self):
         self.link()
         guide = self.shared / "guide/SKILL.md"
-        guide.write_bytes("---\r\nname: guide\r\ndescription: Café ✓\r\n---\r\nRead me.\r\n".encode("utf-8-sig"))
+        raw = "---\r\nname: guide\r\ndescription: Café ✓\r\n---\r\nRead me.\r\n"
+        guide.write_bytes(raw.encode("utf-8-sig"))
         self.assertIn("Café ✓", self.audit("--details"))
 
     @unittest.skipUnless(POWERSHELL and not WINDOWS, "requires PowerShell and POSIX launcher stubs")
     def test_powershell_tries_later_python_executables_on_path(self):
         self.link()
         aliases = self.root / "aliases"
-        aliases.mkdir()
-        alias = aliases / "python"
-        alias.write_text("#!/bin/sh\nexit 49\n", encoding="utf-8")
-        alias.chmod(0o755)
+        self.write_stub(aliases / "python", "exit 49")
         path = os.pathsep.join((str(aliases), str(self.bin)))
         self.assertIn("Shared sample", self.audit("-Details", powershell=True, PATH=path))
 
@@ -222,10 +184,7 @@ class AuditSkillsTests(unittest.TestCase):
 
     def test_stale_link_after_removal(self):
         self.link()
-        target = self.shared / "retired"
-        target.mkdir()
-        directory_link(self.merged / "retired", target)
-        target.rmdir()
+        dangling_link(self.merged / "retired", self.shared / "retired")
         self.assertIn("retired", self.audit(expected=1))
 
     def test_obsolete_managed_link_to_a_live_draft(self):
@@ -263,16 +222,14 @@ class AuditSkillsTests(unittest.TestCase):
 
     def test_t3_instances(self):
         self.link()
-        t3 = self.home / ".t3/userdata"
-        t3.mkdir(parents=True)
-        settings = {"providerInstances": {
+        instances = {
             "work": {"driver": "claudeAgent", "config": {"secret": "never include"}},
             "unused": {"driver": "cursor", "enabled": False},
-            "future": {"driver": "other"}
-        }}
-        (t3 / "settings.json").write_text(json.dumps(settings), encoding="utf-8-sig")
+            "future": {"driver": "other"},
+        }
+        self.write_t3_instances(instances, encoding="utf-8-sig")
         report = self.audit()
-        for name in settings["providerInstances"]:
+        for name in instances:
             self.assertIn("T3/" + name, report)
         self.assertNotIn("never include", report)
         self.assertRegex(report, r"(?m)^guide\s+shared.*off.*\?")
@@ -291,11 +248,11 @@ class AuditSkillsTests(unittest.TestCase):
         for name in ("first", "second"):
             folder = t3 / "providers/antigravity" / name / "config/skills"
             self.skill(folder, name, "Example")
-            for skill in self.merged.iterdir():
-                directory_link(folder / skill.name, skill)
-        (t3 / "settings.json").write_text(json.dumps({"providerInstances": {
-            "company": {"driver": "antigravity"}, "personal": {"driver": "antigravity"}
-        }}))
+            for item in self.merged.iterdir():
+                directory_link(folder / item.name, item)
+        self.write_t3_instances({
+            "company": {"driver": "antigravity"}, "personal": {"driver": "antigravity"},
+        })
         report = self.audit()
         self.assertNotIn("T3/antigravity,", report)
         self.assertRegex(report, r"(?m)^first\s+other.*\?.*path\s+-")
@@ -303,11 +260,7 @@ class AuditSkillsTests(unittest.TestCase):
 
     def test_invalid_t3_config_still_reports_skills(self):
         self.link()
-        t3 = self.home / ".t3/userdata"
-        t3.mkdir(parents=True)
-        (t3 / "settings.json").write_text(json.dumps({"providerInstances": {
-            "bad": {"driver": "codex", "config": "corrupt"}
-        }}))
+        self.write_t3_instances({"bad": {"driver": "codex", "config": "corrupt"}})
         report = self.audit(expected=1)
         self.assertNotIn("Traceback", report)
         self.assertIn("guide", report)
@@ -335,6 +288,28 @@ class AuditSkillsTests(unittest.TestCase):
         active = {f.parent.name for f in (ROOT / SHARED).glob("*/SKILL.md")}
         documented = set(re.findall(r"\]\(skills/([^/]+)/SKILL\.md\)", guide))
         self.assertEqual(active, documented)
+
+    def test_shared_skill_markdown_links_resolve(self):
+        skills = ROOT / SHARED
+        docs = (*skills.rglob("*"), skills.parent / "README.md", skills.parent / "backlog.md")
+        for doc in docs:
+            if doc.suffix not in (".md", ".yaml") or not doc.is_file():
+                continue
+            for ref in re.findall(r"\]\(([^)\s]+)\)", doc.read_text(encoding="utf-8")):
+                url = urlsplit(ref)
+                if url.scheme or url.netloc:
+                    continue
+                dest = doc.parent / unquote(url.path) if url.path else doc
+                with self.subTest(source=doc.relative_to(skills.parent), link=ref):
+                    self.assertTrue(dest.exists(), str(doc))
+                    if url.fragment:
+                        headings = re.findall(
+                            r"^#+ (.+)$", dest.read_text(encoding="utf-8"), re.M
+                        )
+                        anchors = [
+                            re.sub(r"[^\w -]", "", h.lower()).replace(" ", "-") for h in headings
+                        ]
+                        self.assertIn(unquote(url.fragment), anchors, str(doc))
 
 
 if __name__ == "__main__":

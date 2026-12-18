@@ -4,18 +4,22 @@ import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
 
-if __package__:
-    from .test_audit_skills import ROOT, SHARED, WINDOWS, directory_link, remove_link, snapshot
-else:
-    from test_audit_skills import ROOT, SHARED, WINDOWS, directory_link, remove_link, snapshot
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+from _skill_fixtures import (
+    ROOT, SHARED, WINDOWS, dangling_link, directory_link, home_env, remove_link, run_manage,
+    skill, snapshot, symlink, write_file,
+)
 
 
 class ManageSkillsTests(unittest.TestCase):
+    skill = staticmethod(skill)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="manage skills ")
         self.addCleanup(tmp.cleanup)
@@ -30,19 +34,11 @@ class ManageSkillsTests(unittest.TestCase):
         self.claude = self.home / ".claude/skills"
         self.gemini = self.home / ".gemini/config/skills"
         self.targets = (self.merged, self.claude, self.gemini)
-        self.env = dict(HOME=str(self.home), USERPROFILE=str(self.home), TMPDIR=str(self.root),
-                        XDG_CONFIG_HOME=str(self.home / ".config"), PATH=str(self.root / "empty-bin"))
-        if WINDOWS:
-            self.env.update(HOME=str(self.root / "wrong home"), TEMP=str(self.root), TMP=str(self.root))
-            for key in ("SystemRoot", "PATHEXT", "WINDIR", "COMSPEC"):
-                if key in os.environ:
-                    self.env[key] = os.environ[key]
+        self.env = home_env(self.home, self.root)
 
     def manage(self, command, *options, success=True, unchanged=False):
         before = snapshot(self.root) if unchanged or command in ("audit", "show") else None
-        result = subprocess.run([sys.executable, "-IB", "-X", "utf8", self.manager, command, *options],
-                                env=self.env, cwd=self.root, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", timeout=30)
+        result = run_manage(self.manager, command, *options, env=self.env, cwd=self.root)
         self.assertNotIn("Traceback", result.stdout)
         self.assertEqual(result.returncode, 0 if success else 1, result.stdout)
         if before is not None:
@@ -50,18 +46,31 @@ class ManageSkillsTests(unittest.TestCase):
             self.assertEqual(before, snapshot(self.root))
         return result.stdout
 
-    @staticmethod
-    def skill(root, name):
-        folder = root / name
-        folder.mkdir(parents=True)
-        (folder / "SKILL.md").write_text(
-            f"---\nname: {name}\ndescription: Test skill\n---\n\nFixture instructions.\n",
-            encoding="utf-8")
-        return folder
-
     def assert_installed(self, source):
         for target in self.targets:
             self.assertTrue((target / source.name).samefile(source), target / source.name)
+
+    def mkdir_targets(self):
+        for target in self.targets:
+            target.mkdir(parents=True)
+
+    def setup_per_skill(self):
+        self.mkdir_targets()
+        self.manage("setup")
+
+    def malformed_local(self, name="story"):
+        folder = self.local / name
+        write_file(folder / "SKILL.md", "missing frontmatter")
+        return folder
+
+    def outside_dir(self):
+        outside = tempfile.TemporaryDirectory(prefix="locked skills ")
+        self.addCleanup(outside.cleanup)
+        return Path(outside.name).resolve()
+
+    def lock_dir(self, path):
+        path.chmod(0)
+        self.addCleanup(path.chmod, 0o755)
 
     def test_bootstrap_audit_and_second_setup(self):
         self.assertIn("manage-skills", self.manage("audit", success=False))
@@ -76,9 +85,8 @@ class ManageSkillsTests(unittest.TestCase):
     def test_synced_claude_bundle_is_excluded_through_whole_directory_links(self):
         self.manage("setup")
         # A bundled skill can reuse a name and omit a description.
-        bundle = self.claude / "synced/profile/story"
-        bundle.mkdir(parents=True)
-        (bundle / "SKILL.md").write_text("---\nname: story\n---\nBundled skill.\n", encoding="utf-8")
+        write_file(self.claude / "synced/profile/story/SKILL.md",
+                   "---\nname: story\n---\nBundled skill.\n")
         report = self.manage("audit", "--details")
         self.assertEqual(report.count("story [Claude synced]"), 1)
         self.assertNotIn("story [other]", report)
@@ -139,9 +147,7 @@ class ManageSkillsTests(unittest.TestCase):
         self.manage("setup", unchanged=True)
 
     def test_local_skill_and_override_removal(self):
-        for target in self.targets:
-            target.mkdir(parents=True)
-        self.manage("setup")
+        self.setup_per_skill()
         override = self.skill(self.local, "story")
         private = self.skill(self.local, "private")
         self.manage("setup")
@@ -156,14 +162,9 @@ class ManageSkillsTests(unittest.TestCase):
             self.assertFalse(os.path.lexists(target / "private"))
 
     def test_replace_obsolete_managed_links_and_repair_missing_or_wrong_targets(self):
-        for target in self.targets:
-            target.mkdir(parents=True)
+        self.mkdir_targets()
         for name in ("audit-skills", "setup-skills"):
-            retired = self.shared / name
-            retired.mkdir()
-            for target in self.targets:
-                directory_link(target / name, retired)
-            retired.rmdir()
+            dangling_link([target / name for target in self.targets], self.shared / name)
         directory_link(self.merged / "story", self.shared / "council")
         self.manage("setup")
         self.assert_installed(self.shared / "story")
@@ -190,9 +191,7 @@ class ManageSkillsTests(unittest.TestCase):
         self.assertEqual(before, (snapshot(real), snapshot(package), os.readlink(link)))
 
     def test_retired_live_draft_and_renamed_links_are_pruned_together(self):
-        for target in self.targets:
-            target.mkdir(parents=True)
-        self.manage("setup")
+        self.setup_per_skill()
         draft = self.skill(self.shared.parent / "drafts", "retired")
         current = self.shared / "story"
         for target in self.targets:
@@ -204,7 +203,8 @@ class ManageSkillsTests(unittest.TestCase):
         self.assertIn("Stale link", report)
         for target in self.targets:
             for name in ("retired", "old-name"):
-                self.assertIn("Would remove ~/" + (target / name).relative_to(self.home).as_posix(), report)
+                rel = (target / name).relative_to(self.home).as_posix()
+                self.assertIn("Would remove ~/" + rel, report)
         self.manage("setup")
         for target in self.targets:
             for name in ("retired", "old-name"):
@@ -214,9 +214,7 @@ class ManageSkillsTests(unittest.TestCase):
         self.manage("setup", unchanged=True)
 
     def test_setup_leaves_unmanaged_links_inside_checkout_alone(self):
-        for target in self.targets:
-            target.mkdir(parents=True)
-        self.manage("setup")
+        self.setup_per_skill()
         foreign = self.skill(self.shared.parent / "other", "foreign")
         local_app = self.skill(self.merged, "local-app")
         if not WINDOWS:
@@ -231,28 +229,21 @@ class ManageSkillsTests(unittest.TestCase):
         self.manage("setup", unchanged=True)
 
     def test_setup_preserves_dangling_aliases_and_non_skill_drafts(self):
-        for target in self.targets:
-            target.mkdir(parents=True)
-        self.manage("setup")
+        self.setup_per_skill()
         folder = self.shared.parent / "drafts" / "not-a-skill"
         folder.mkdir(parents=True)
-        retired = self.shared / "unknown"
-        retired.mkdir()
+        dangling_link([root / "custom-alias" for root in self.targets], self.shared / "unknown")
         for root in self.targets:
             directory_link(root / "notes", folder)
-            directory_link(root / "custom-alias", retired)
             if not WINDOWS:
                 (root / "notes.txt").symlink_to(self.shared / "notes.txt")
                 # Normalizing this path would hide the missing intermediate directory.
                 (root / "personal").symlink_to(self.shared / "missing/../story")
-        retired.rmdir()
         self.manage("setup", success=False, unchanged=True)
 
     @unittest.skipIf(WINDOWS, "the manager creates directory junctions on Windows")
     def test_setup_preserves_handmade_relative_aliases(self):
-        for root in self.targets:
-            root.mkdir(parents=True)
-        self.manage("setup")
+        self.setup_per_skill()
         for root in self.targets:
             (root / "personal").symlink_to(os.path.relpath(self.shared / "story", root))
         # The name mismatch is a diagnostic, not authorization to remove the link.
@@ -317,17 +308,6 @@ class ManageSkillsTests(unittest.TestCase):
                     self.assertIn("Custom parent ~/.agents", report)
                     self.assertNotIn("usage:", report)
 
-    def test_malformed_source_preserves_working_definition(self):
-        self.manage("setup")
-        invalid = self.local / "story"
-        invalid.mkdir(parents=True)
-        (invalid / "SKILL.md").write_text("missing frontmatter", encoding="utf-8")
-        before = snapshot(invalid)
-        report = self.manage("setup", success=False)
-        self.assertIn("story", report)
-        self.assertEqual(before, snapshot(invalid))
-        self.assert_installed(self.shared / "story")
-
     def test_local_alias_back_to_installed_entry_cannot_create_a_cycle(self):
         self.manage("setup")
         self.local.mkdir(exist_ok=True)
@@ -336,9 +316,7 @@ class ManageSkillsTests(unittest.TestCase):
         self.assert_installed(self.shared / "story")
 
     def test_blocked_local_override_never_redirects_working_mirrors(self):
-        for target in self.targets:
-            target.mkdir(parents=True)
-        self.manage("setup")
+        self.setup_per_skill()
         remove_link(self.merged / "story")
         (self.merged / "story").write_text("protected", encoding="utf-8")
         self.skill(self.local, "story")
@@ -352,14 +330,8 @@ class ManageSkillsTests(unittest.TestCase):
                 for path, state in snapshot(target).items() if path == Path(name)}
 
     def check_held_skill_leaves_other_updates_running(self, break_story):
-        for target in self.targets:
-            target.mkdir(parents=True)
-        self.manage("setup")
-        retired = self.shared / "retired"
-        retired.mkdir()
-        for target in self.targets:
-            directory_link(target / "retired", retired)
-        retired.rmdir()
+        self.setup_per_skill()
+        dangling_link([target / "retired" for target in self.targets], self.shared / "retired")
         fresh = self.skill(self.shared, "fresh")
         break_story()
         before = self.installed_entries("story"), snapshot(self.local)
@@ -374,66 +346,49 @@ class ManageSkillsTests(unittest.TestCase):
         for target in self.targets:
             self.assertTrue(os.path.lexists(target / "retired"))
         self.manage("setup", success=False, unchanged=True)
-        self.repair_story()
-        self.manage("setup")
-        for target in self.targets:
-            self.assertFalse(os.path.lexists(target / "retired"))
-        self.assert_installed(self.shared / "story")
-
-    def repair_story(self):
         story = self.local / "story"
         if story.is_dir() and story.resolve() == story:  # not a link or junction
             shutil.rmtree(story)
         else:
             remove_link(story)
+        self.manage("setup")
+        for target in self.targets:
+            self.assertFalse(os.path.lexists(target / "retired"))
+        self.assert_installed(self.shared / "story")
 
     def test_malformed_local_skill_holds_only_its_own_links(self):
-        def malformed():
-            (self.local / "story").mkdir(parents=True)
-            (self.local / "story/SKILL.md").write_text("missing frontmatter", encoding="utf-8")
-        self.check_held_skill_leaves_other_updates_running(malformed)
-        self.assert_installed(self.shared / "story")
+        self.check_held_skill_leaves_other_updates_running(self.malformed_local)
 
     @unittest.skipIf(WINDOWS, "file symlinks need extra privileges on Windows")
     def test_local_definition_through_installed_entry_holds_only_its_own_links(self):
-        def through_install():
-            (self.local / "story").mkdir(parents=True)
-            (self.local / "story/SKILL.md").symlink_to(self.merged / "story/SKILL.md")
-        self.check_held_skill_leaves_other_updates_running(through_install)
-        self.assert_installed(self.shared / "story")
+        self.check_held_skill_leaves_other_updates_running(
+            lambda: symlink(self.local / "story/SKILL.md", self.merged / "story/SKILL.md")
+        )
 
     def test_broken_source_link_holds_only_its_own_links(self):
         def broken():
-            gone = self.root / "gone"
-            gone.mkdir()
             self.local.mkdir(parents=True)
-            directory_link(self.local / "story", gone)
-            gone.rmdir()
+            dangling_link(self.local / "story", self.root / "gone")
         self.check_held_skill_leaves_other_updates_running(broken)
-        self.assert_installed(self.shared / "story")
 
     @unittest.skipIf(WINDOWS, "file symlinks need extra privileges on Windows")
     def test_broken_definition_link_holds_only_its_own_links(self):
-        def broken_definition():
-            (self.local / "story").mkdir(parents=True)
-            (self.local / "story/SKILL.md").symlink_to(self.root / "gone.md")
-        self.check_held_skill_leaves_other_updates_running(broken_definition)
+        self.check_held_skill_leaves_other_updates_running(
+            lambda: symlink(self.local / "story/SKILL.md", self.root / "gone.md")
+        )
 
     @unittest.skipIf(WINDOWS or os.geteuid() == 0, "POSIX permissions, which root ignores")
     def test_unsearchable_source_link_beside_an_installed_link_holds_only_its_name(self):
         # Python before 3.13 raises while checking the installed link for staleness.
         package = self.skill(self.root / "package", "mine")
         # Outside self.root, which audit snapshots before and after.
-        outside = tempfile.TemporaryDirectory(prefix="locked skills ")
-        self.addCleanup(outside.cleanup)
-        locked = Path(outside.name).resolve()
+        locked = self.outside_dir()
         self.skill(locked, "mine")
         self.local.mkdir(parents=True)
         directory_link(self.local / "mine", locked / "mine")
         self.merged.mkdir(parents=True)
         directory_link(self.merged / "mine", package)
-        locked.chmod(0)
-        self.addCleanup(locked.chmod, 0o755)
+        self.lock_dir(locked)
         self.manage("audit", success=False)
         report = self.manage("setup", success=False)
         self.assertIn("~/.agents/skills-local/mine", report)
@@ -445,9 +400,7 @@ class ManageSkillsTests(unittest.TestCase):
     @unittest.skipIf(WINDOWS or os.geteuid() == 0, "POSIX permissions, which root ignores")
     def test_unsearchable_installed_entries_do_not_stop_setup(self):
         # Python before 3.13 raises while checking these entries.
-        outside = tempfile.TemporaryDirectory(prefix="locked skills ")
-        self.addCleanup(outside.cleanup)
-        locked = Path(outside.name).resolve() / "locked"
+        locked = self.outside_dir() / "locked"
         (locked / "synced").mkdir(parents=True)
         (locked / "dotfiles").mkdir()
         self.claude.mkdir(parents=True)
@@ -455,21 +408,26 @@ class ManageSkillsTests(unittest.TestCase):
         directory_link(self.home / "dotfiles", locked / "dotfiles")
         self.merged.mkdir(parents=True)
         directory_link(self.merged / "story", self.home / "dotfiles" / SHARED / "story")
-        locked.chmod(0)
-        self.addCleanup(locked.chmod, 0o755)
+        self.lock_dir(locked)
         self.manage("audit", success=False)
         self.manage("setup", success=False)
         self.assertTrue((self.merged / "council").samefile(self.shared / "council"))
 
-    def test_held_skill_defers_creating_a_missing_consumer_root(self):
+    def check_held_consumer_root(self, *, legacy):
         self.merged.mkdir(parents=True)
         self.gemini.mkdir(parents=True)
-        invalid = self.local / "story"
-        invalid.mkdir(parents=True)
-        (invalid / "SKILL.md").write_text("missing frontmatter", encoding="utf-8")
+        if legacy:
+            self.claude.parent.mkdir(parents=True)
+            directory_link(self.claude, self.shared)
+            prior = os.readlink(self.claude)
+        invalid = self.malformed_local()
         report = self.manage("setup", success=False)
-        self.assertIn("~/.claude/skills: creation deferred", report)
-        self.assertFalse(os.path.lexists(self.claude))
+        if legacy:
+            self.assertIn("~/.claude/skills: legacy link", report)
+            self.assertEqual(prior, os.readlink(self.claude))
+        else:
+            self.assertIn("~/.claude/skills: creation deferred", report)
+            self.assertFalse(os.path.lexists(self.claude))
         for root in (self.merged, self.gemini):
             self.assertTrue((root / "council").samefile(self.shared / "council"))
             self.assertFalse(os.path.lexists(root / "story"))
@@ -479,32 +437,16 @@ class ManageSkillsTests(unittest.TestCase):
         self.assertTrue(self.claude.samefile(self.merged))
         self.assert_installed(self.shared / "story")
 
+    def test_held_skill_defers_creating_a_missing_consumer_root(self):
+        self.check_held_consumer_root(legacy=False)
+
     def test_held_skill_keeps_legacy_consumer_root(self):
-        self.merged.mkdir(parents=True)
-        self.gemini.mkdir(parents=True)
-        self.claude.parent.mkdir(parents=True)
-        directory_link(self.claude, self.shared)
-        invalid = self.local / "story"
-        invalid.mkdir(parents=True)
-        (invalid / "SKILL.md").write_text("missing frontmatter", encoding="utf-8")
-        legacy = os.readlink(self.claude)
-        report = self.manage("setup", success=False)
-        self.assertIn("~/.claude/skills: legacy link", report)
-        self.assertEqual(legacy, os.readlink(self.claude))
-        for root in (self.merged, self.gemini):
-            self.assertTrue((root / "council").samefile(self.shared / "council"))
-            self.assertFalse(os.path.lexists(root / "story"))
-        shutil.rmtree(invalid)
-        self.manage("setup")
-        self.assertTrue(self.claude.samefile(self.merged))
-        self.assert_installed(self.shared / "story")
+        self.check_held_consumer_root(legacy=True)
 
     def test_held_skill_keeps_legacy_merge_root(self):
         self.merged.parent.mkdir()
         directory_link(self.merged, self.shared)
-        invalid = self.local / "story"
-        invalid.mkdir(parents=True)
-        (invalid / "SKILL.md").write_text("missing frontmatter", encoding="utf-8")
+        self.malformed_local()
         report = self.manage("setup", success=False, unchanged=True)
         self.assertIn("~/.agents/skills: legacy link", report)
 
