@@ -347,6 +347,167 @@ class ManageSkillsTests(unittest.TestCase):
         for mirror in (self.claude, self.gemini):
             self.assertTrue((mirror / "story").samefile(self.shared / "story"))
 
+    def installed_entries(self, name):
+        return {(target, path): state for target in self.targets
+                for path, state in snapshot(target).items() if path == Path(name)}
+
+    def check_held_skill_leaves_other_updates_running(self, break_story):
+        for target in self.targets:
+            target.mkdir(parents=True)
+        self.manage("setup")
+        retired = self.shared / "retired"
+        retired.mkdir()
+        for target in self.targets:
+            directory_link(target / "retired", retired)
+        retired.rmdir()
+        fresh = self.skill(self.shared, "fresh")
+        break_story()
+        before = self.installed_entries("story"), snapshot(self.local)
+        self.manage("audit", success=False)
+        report = self.manage("setup", success=False)
+        self.assertIn("~/.agents/skills-local/story", report)
+        self.assertNotIn("No links changed", report)
+        self.assertEqual(before, (self.installed_entries("story"), snapshot(self.local)))
+        self.assert_installed(fresh)
+        # Pruning waits: a held source's link chain may pass through a stale entry.
+        self.assertIn("stale link removal deferred", report)
+        for target in self.targets:
+            self.assertTrue(os.path.lexists(target / "retired"))
+        self.manage("setup", success=False, unchanged=True)
+        self.repair_story()
+        self.manage("setup")
+        for target in self.targets:
+            self.assertFalse(os.path.lexists(target / "retired"))
+        self.assert_installed(self.shared / "story")
+
+    def repair_story(self):
+        story = self.local / "story"
+        if story.is_dir() and story.resolve() == story:  # not a link or junction
+            shutil.rmtree(story)
+        else:
+            remove_link(story)
+
+    def test_malformed_local_skill_holds_only_its_own_links(self):
+        def malformed():
+            (self.local / "story").mkdir(parents=True)
+            (self.local / "story/SKILL.md").write_text("missing frontmatter", encoding="utf-8")
+        self.check_held_skill_leaves_other_updates_running(malformed)
+        self.assert_installed(self.shared / "story")
+
+    @unittest.skipIf(WINDOWS, "file symlinks need extra privileges on Windows")
+    def test_local_definition_through_installed_entry_holds_only_its_own_links(self):
+        def through_install():
+            (self.local / "story").mkdir(parents=True)
+            (self.local / "story/SKILL.md").symlink_to(self.merged / "story/SKILL.md")
+        self.check_held_skill_leaves_other_updates_running(through_install)
+        self.assert_installed(self.shared / "story")
+
+    def test_broken_source_link_holds_only_its_own_links(self):
+        def broken():
+            gone = self.root / "gone"
+            gone.mkdir()
+            self.local.mkdir(parents=True)
+            directory_link(self.local / "story", gone)
+            gone.rmdir()
+        self.check_held_skill_leaves_other_updates_running(broken)
+        self.assert_installed(self.shared / "story")
+
+    @unittest.skipIf(WINDOWS, "file symlinks need extra privileges on Windows")
+    def test_broken_definition_link_holds_only_its_own_links(self):
+        def broken_definition():
+            (self.local / "story").mkdir(parents=True)
+            (self.local / "story/SKILL.md").symlink_to(self.root / "gone.md")
+        self.check_held_skill_leaves_other_updates_running(broken_definition)
+
+    @unittest.skipIf(WINDOWS or os.geteuid() == 0, "POSIX permissions, which root ignores")
+    def test_unsearchable_source_link_beside_an_installed_link_holds_only_its_name(self):
+        # Python before 3.13 raises while checking the installed link for staleness.
+        package = self.skill(self.root / "package", "mine")
+        # Outside self.root, which audit snapshots before and after.
+        outside = tempfile.TemporaryDirectory(prefix="locked skills ")
+        self.addCleanup(outside.cleanup)
+        locked = Path(outside.name).resolve()
+        self.skill(locked, "mine")
+        self.local.mkdir(parents=True)
+        directory_link(self.local / "mine", locked / "mine")
+        self.merged.mkdir(parents=True)
+        directory_link(self.merged / "mine", package)
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o755)
+        self.manage("audit", success=False)
+        report = self.manage("setup", success=False)
+        self.assertIn("~/.agents/skills-local/mine", report)
+        self.assertEqual(os.readlink(self.merged / "mine"), str(package))
+        # Other skills still update, while the missing consumer roots wait.
+        self.assertTrue((self.merged / "council").samefile(self.shared / "council"))
+        self.assertFalse(os.path.lexists(self.claude))
+
+    @unittest.skipIf(WINDOWS or os.geteuid() == 0, "POSIX permissions, which root ignores")
+    def test_unsearchable_installed_entries_do_not_stop_setup(self):
+        # Python before 3.13 raises while checking these entries.
+        outside = tempfile.TemporaryDirectory(prefix="locked skills ")
+        self.addCleanup(outside.cleanup)
+        locked = Path(outside.name).resolve() / "locked"
+        (locked / "synced").mkdir(parents=True)
+        (locked / "dotfiles").mkdir()
+        self.claude.mkdir(parents=True)
+        directory_link(self.claude / "synced", locked / "synced")
+        directory_link(self.home / "dotfiles", locked / "dotfiles")
+        self.merged.mkdir(parents=True)
+        directory_link(self.merged / "story", self.home / "dotfiles" / SHARED / "story")
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o755)
+        self.manage("audit", success=False)
+        self.manage("setup", success=False)
+        self.assertTrue((self.merged / "council").samefile(self.shared / "council"))
+
+    def test_held_skill_defers_creating_a_missing_consumer_root(self):
+        self.merged.mkdir(parents=True)
+        self.gemini.mkdir(parents=True)
+        invalid = self.local / "story"
+        invalid.mkdir(parents=True)
+        (invalid / "SKILL.md").write_text("missing frontmatter", encoding="utf-8")
+        report = self.manage("setup", success=False)
+        self.assertIn("~/.claude/skills: creation deferred", report)
+        self.assertFalse(os.path.lexists(self.claude))
+        for root in (self.merged, self.gemini):
+            self.assertTrue((root / "council").samefile(self.shared / "council"))
+            self.assertFalse(os.path.lexists(root / "story"))
+        self.manage("setup", success=False, unchanged=True)
+        shutil.rmtree(invalid)
+        self.manage("setup")
+        self.assertTrue(self.claude.samefile(self.merged))
+        self.assert_installed(self.shared / "story")
+
+    def test_held_skill_keeps_legacy_consumer_root(self):
+        self.merged.mkdir(parents=True)
+        self.gemini.mkdir(parents=True)
+        self.claude.parent.mkdir(parents=True)
+        directory_link(self.claude, self.shared)
+        invalid = self.local / "story"
+        invalid.mkdir(parents=True)
+        (invalid / "SKILL.md").write_text("missing frontmatter", encoding="utf-8")
+        legacy = os.readlink(self.claude)
+        report = self.manage("setup", success=False)
+        self.assertIn("~/.claude/skills: legacy link", report)
+        self.assertEqual(legacy, os.readlink(self.claude))
+        for root in (self.merged, self.gemini):
+            self.assertTrue((root / "council").samefile(self.shared / "council"))
+            self.assertFalse(os.path.lexists(root / "story"))
+        shutil.rmtree(invalid)
+        self.manage("setup")
+        self.assertTrue(self.claude.samefile(self.merged))
+        self.assert_installed(self.shared / "story")
+
+    def test_held_skill_keeps_legacy_merge_root(self):
+        self.merged.parent.mkdir()
+        directory_link(self.merged, self.shared)
+        invalid = self.local / "story"
+        invalid.mkdir(parents=True)
+        (invalid / "SKILL.md").write_text("missing frontmatter", encoding="utf-8")
+        report = self.manage("setup", success=False, unchanged=True)
+        self.assertIn("~/.agents/skills: legacy link", report)
+
     def test_malformed_preferences_are_preserved_and_not_printed(self):
         self.manage("setup")
         for name in ("council", "accelerate"):

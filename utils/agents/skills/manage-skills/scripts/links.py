@@ -9,6 +9,10 @@ import tempfile
 from typing import Optional
 
 if __name__ == "__main__":
+    # deploy.sh calls this with no arguments to confirm a usable Python first.
+    # Fail before importing audit so old versions cannot look like a skill problem.
+    if sys.version_info < (3, 9):
+        sys.exit("Python 3.9 or newer is required to check skill sources.")
     # deploy.sh invokes this check in isolated mode, like manage.py.
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -108,26 +112,37 @@ class Change:
 
 
 def plan():
-    """Validate both catalogs before pruning, then compute a stable link layout."""
+    """Validate both catalogs before pruning, then compute a stable link layout.
+
+    A problem with a source root stops every change.  A problem with one skill
+    holds only that name: its installed entries stay as they are everywhere.
+    """
     try:
         check_parents(MERGED)
     except OSError as exc:
         return [], {str(exc)}
-    changes, problems, sources = [], set(), {}
+    changes, fatal, problems, sources, held = [], set(), set(), {}, set()
     for root in (SHARED, LOCAL):
         if uses_install(root):
-            problems.add(f"{display(root)} points back to the installation.")
+            fatal.add(f"{display(root)} points back to the installation.")
             continue
-        for folder in entries(root, problems):
+        broken = {}
+        for folder in entries(root, fatal, broken):
             skill = inspect(folder)
             if skill.error:
                 problems.add(f"{display(folder)}: {skill.error}.  Repair the source first.")
+                held.add(folder.name)
             elif uses_install(folder / "SKILL.md"):
                 problems.add(f"{display(folder)} depends on an installed link.  Check the override.")
+                held.add(folder.name)
             sources[folder.name] = folder  # a machine-local directory wins
-    if problems or not (SHARED / "manage-skills/SKILL.md").is_file():
-        problems.add("Cannot verify skill sources.  No links changed.")
-        return [], problems
+        problems.update(broken.values())
+        held.update(broken)
+    if fatal or not (SHARED / "manage-skills/SKILL.md").is_file():
+        fatal.add("Cannot verify skill sources.  No links changed.")
+        return [], fatal | problems
+    # Never fall back to the other catalog's definition of a held name.
+    sources = {name: source for name, source in sources.items() if name not in held}
 
     blocked = set()
 
@@ -149,18 +164,27 @@ def plan():
         if empty:
             return
         for path in sorted(root.iterdir()):
-            if path.name in sources or path.name.startswith("."):
+            if path.name in sources or path.name in held or path.name.startswith("."):
                 continue
             previous = stale_target(path)
-            if previous is not None:
+            if previous is not None and held:
+                # A held source's link chain may still pass through this entry.
+                problems.add(f"{display(path)}: stale link removal deferred until held skills are repaired.")
+            elif previous is not None:
                 changes.append(Change("remove", path, previous=previous))
 
+    # A held override may still resolve through a legacy whole-catalog link.
+    legacy = f"legacy link to {display(SHARED)} preserved until the skill sources are repaired."
     previous = link_target(MERGED, absolute_only=True)
+    if held and previous == SHARED:
+        problems.add(f"{display(MERGED)}: {legacy}  No links changed.")
+        return [], problems
     empty = not os.path.lexists(MERGED) or previous == SHARED
     if empty:
         changes.append(Change("mkdir", MERGED, previous=previous))
     elif is_link(MERGED) or not MERGED.is_dir():
-        return [], {f"{display(MERGED)}: custom merge directory preserved."}
+        problems.add(f"{display(MERGED)}: custom merge directory preserved.")
+        return [], problems
     populate(MERGED, sources, empty=empty)
 
     mirrors = {name: (MERGED / name if source.parent == LOCAL else source)
@@ -174,7 +198,12 @@ def plan():
         previous = link_target(root, absolute_only=True)
         if previous == MERGED:
             continue
-        if previous == SHARED or not os.path.lexists(root):
+        if held and previous == SHARED:
+            problems.add(f"{display(root)}: {legacy}")
+        elif held and not os.path.lexists(root):
+            # Linking the root now could close a loop through a held source.
+            problems.add(f"{display(root)}: creation deferred until held skills are repaired.")
+        elif previous == SHARED or not os.path.lexists(root):
             changes.append(Change("link", root, MERGED, previous))
         elif is_link(root) or not root.is_dir():
             problems.add(f"{display(root)}: custom skill directory preserved.")

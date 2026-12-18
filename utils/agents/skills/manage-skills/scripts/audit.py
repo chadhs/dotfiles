@@ -66,7 +66,7 @@ def link_target(path, *, absolute_only=False):
     # A symlink at ~/dotfiles can name this checkout too.  Handle both
     # legacy whole-directory links and current per-skill links.
     root = dest if dest in DEFAULT_SKILL_ROOTS else dest.parent
-    if root in DEFAULT_SKILL_ROOTS and root != SHARED and root.is_dir() and root.resolve() == SHARED:
+    if root in DEFAULT_SKILL_ROOTS and root != SHARED and os.path.isdir(root) and root.resolve() == SHARED:
         return SHARED / dest.relative_to(root)
     return dest
 
@@ -81,12 +81,13 @@ def managed_target(path):
     dest = link_target(path, absolute_only=True)
     if dest is None or not valid_skill_name(dest.name) or not valid_skill_name(path.name):
         return None
-    if not dest.is_dir() and dest.name != path.name:
+    # os.path never raises, unlike pathlib before Python 3.13 on EACCES.
+    if not os.path.isdir(dest) and dest.name != path.name:
         return None
     if dest.parent in DEFAULT_SKILL_ROOTS and not os.path.lexists(HOME / "dotfiles"):
         return dest
     if dest.parent in (SHARED, LOCAL, DRAFTS):
-        if os.path.lexists(dest) and not (dest / "SKILL.md").is_file():
+        if os.path.lexists(dest) and not os.path.isfile(dest / "SKILL.md"):
             return None
         return dest
     if path.parent in (CLAUDE, AGY) and dest.parent == MERGED:
@@ -100,7 +101,8 @@ def stale_target(path):
     """An obsolete name can still point at a live draft or renamed skill."""
     if path.parent not in (MERGED, CLAUDE, AGY):
         return None
-    if any((source / path.name).is_dir() for source in (SHARED, LOCAL)):
+    # os.path, unlike pathlib before Python 3.13, reports an unsearchable source as missing.
+    if any(os.path.isdir(source / path.name) for source in (SHARED, LOCAL)):
         return None
     return managed_target(path)
 
@@ -171,13 +173,20 @@ def inspect(folder, bundled=False):
         return Skill(folder.name, file, "", reason)
 
 
-def entries(root, problems):
-    """List visible directories, including broken links that deploy won't enumerate."""
+def entries(root, problems, broken=None):
+    """List visible directories, including broken links that deploy won't enumerate.
+
+    With a broken dict, report broken child links there by name instead of in problems.
+    """
     try:
         if not root.is_dir():
             if is_link(root) or root.exists():
                 problems.add(f"{display(root)} is not a usable directory.  Inspect its target.")
             return
+        # Without search permission every child looks missing, and its links
+        # stale.  Python before 3.13 raises on each child instead.
+        if not os.access(root, os.R_OK | os.X_OK):
+            raise PermissionError(root)
         children = sorted(root.iterdir())
     except OSError:
         problems.add(f"Cannot list {display(root)}.  Check directory permissions.")
@@ -185,10 +194,16 @@ def entries(root, problems):
     for child in children:
         if child.name.startswith(".") or child.name == "node_modules":
             continue
-        if child.is_dir():
+        # os.path never raises, unlike pathlib before Python 3.13 on EACCES.
+        # A link that cannot be inspected is reported as broken.
+        if os.path.isdir(child):
             yield child
-        elif is_link(child) and not child.exists():
-            problems.add(f"Broken link {display(child)} -> {os.readlink(child)}.  Check the source before relinking.")
+        elif is_link(child) and not os.path.exists(child):
+            message = f"Broken link {display(child)} -> {os.readlink(child)}.  Check the source before relinking."
+            if broken is None:
+                problems.add(message)
+            else:
+                broken[child.name] = message
 
 
 def scan(root, problems, synced, depth=0):
@@ -300,7 +315,7 @@ def audit(details):
     # paths or whole-directory symlinks doesn't create false conflicts.
     catalogs = {}
     synced = {path.resolve() for path in (CLAUDE / "synced", CLAUDE_HOME / "skills/synced")
-              if path.is_dir()}
+              if os.path.isdir(path)}
     for root in paths:
         by_name = defaultdict(set)
         for skill in scan(root, problems, synced):
@@ -343,7 +358,7 @@ def audit(details):
             return "shared"
         if "/omarchy/default/agents/skills/" in skill.path.as_posix():
             return "OS"
-        if (skill.path.parent / ".managed-by-omacal").is_file():
+        if os.path.isfile(skill.path.parent / ".managed-by-omacal"):
             return "app"
         return "other"
 

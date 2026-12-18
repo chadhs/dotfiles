@@ -28,6 +28,9 @@ echo 'repo shell' > "$fixture/shells/zshrc"
 echo 'baseline' > "$fixture/shells/user-env"
 echo 'test-package' > "$fixture/omarchy/aur.packages"
 echo ':' > "$fixture/scripts/agents/omarchy-retire-usage.sh"
+# Deploy verifies no skill links without the manage-skills definition.
+mkdir -p "$fixture/utils/agents/skills/manage-skills"
+: > "$fixture/utils/agents/skills/manage-skills/SKILL.md"
 
 # Use an allowlist so a missing stub cannot fall through to a live system command.
 for tool in awk basename cat chmod cmp cp cut date dirname grep mkdir mktemp readlink rm rmdir sh touch; do
@@ -292,7 +295,7 @@ grep -Fq 'Fortnite*' "$home/log" || fail "missing Fortnite exclusion warning"
 for failure in reload plugin; do
   new_home Linux "$failure"
   run_deploy success "$failure"
-  grep -qi 'warning' "$home/log" || fail "missing Omapop warning"
+  grep -q 'warning: Omapop' "$home/log" || fail "missing Omapop warning"
   [ ! -d "$home/.config/omarchy/plugins/io.github.jondkinney.omapop" ] || fail "unexpected plugin install"
 done
 
@@ -319,7 +322,27 @@ for dependency in git brew cask pacman aur t3; do
   run_deploy failure "$dependency"
 done
 
+# A custom ~/.agents only skips skill links.  The rest of the deploy continues.
+new_home Linux agents-link
+mkdir "$home/custom-agents"
+ln -s "$home/custom-agents" "$home/.agents"
+run_deploy success
+grep -Fq 'leaving agent skills unchanged' "$home/log" || fail "missing custom agents warning"
+[ -L "$home/.zshrc" ] && [ -L "$home/.config/git/hooks" ] || fail "stopped after skipping skill links"
+[ -z "$(ls -A "$home/custom-agents")" ] || fail "wrote through a custom agents link"
+[ ! -e "$home/.claude" ] && [ ! -L "$home/.claude" ] || fail "created consumer skills under a custom agents link"
+
+new_home Linux local-skills-file
+mkdir "$home/.agents"
+echo original > "$home/.agents/skills-local"
+run_deploy success
+grep -Fq 'is not a directory' "$home/log" || fail "missing local skills warning"
+[ -L "$home/.zshrc" ] || fail "stopped after skipping skill links"
+check_original "$home/.agents/skills-local"
+[ ! -e "$home/.agents/skills" ] && [ ! -L "$home/.agents/skills" ] || fail "created skills beside a local skills file"
+
 new_home Linux optional
 run_deploy success cli
-grep -qi 'warning' "$home/log" && [ -L "$home/.zshrc" ] || fail "optional CLI failure should warn and continue"
+grep -q 'warning: could not install' "$home/log" && [ -L "$home/.zshrc" ] || fail "optional CLI failure should warn and continue"
+! grep -q 'agent skills' "$home/log" || fail "unexpected agent skills warning"
 echo 'PASS deploy safety and repeatability on simulated macOS and Arch Linux'
