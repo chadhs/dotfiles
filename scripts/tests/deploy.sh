@@ -319,6 +319,25 @@ for dependency in git brew cask pacman aur t3; do
   run_deploy failure "$dependency"
 done
 
+# A custom ~/.agents only skips skill links.  The rest of the deploy continues.
+new_home Linux agents-link
+mkdir "$home/custom-agents"
+ln -s "$home/custom-agents" "$home/.agents"
+run_deploy success
+grep -Fq 'leaving agent skills unchanged' "$home/log" || fail "missing custom agents warning"
+[ -L "$home/.zshrc" ] && [ -L "$home/.config/git/hooks" ] || fail "stopped after skipping skill links"
+[ -z "$(ls -A "$home/custom-agents")" ] || fail "wrote through a custom agents link"
+[ ! -e "$home/.claude" ] && [ ! -L "$home/.claude" ] || fail "created consumer skills under a custom agents link"
+
+new_home Linux local-skills-file
+mkdir "$home/.agents"
+echo original > "$home/.agents/skills-local"
+run_deploy success
+grep -Fq 'is not a directory' "$home/log" || fail "missing local skills warning"
+[ -L "$home/.zshrc" ] || fail "stopped after skipping skill links"
+check_original "$home/.agents/skills-local"
+[ ! -e "$home/.agents/skills" ] && [ ! -L "$home/.agents/skills" ] || fail "created skills beside a local skills file"
+
 new_home Linux optional
 run_deploy success cli
 grep -qi 'warning' "$home/log" && [ -L "$home/.zshrc" ] || fail "optional CLI failure should warn and continue"

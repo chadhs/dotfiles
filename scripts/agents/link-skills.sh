@@ -32,25 +32,67 @@ managed_skill_link() (
   [ "${1##*/}" = "${destination##*/}" ]
 )
 
+# Succeed when name $1 is in the newline-terminated list $2.  Skill names
+# are plain ASCII, so a literal case match is enough.
+name_listed(){
+  case "
+$2" in *"
+$1
+"*) return 0 ;; esac
+  return 1
+}
+
+skill_blocked(){
+  name_listed "$1" "$blocked_skills"
+}
+
 # Check linked sources against the original installation before moving a
 # legacy directory or any consumer.  Ordinary directories need no Python.
+# Print each skill name that must stay unchanged, one per line.  Fail only
+# when the sources cannot be checked at all.
 check_skill_sources() (
-  set --
+  nl='
+'
+  scripts="$shared/manage-skills/scripts"
+  blocked=''
+  ready=''
+  require_checker(){
+    [ -z "$ready" ] || return 0
+    # Never run the check through a source link we are about to inspect.
+    for path in "$shared" "$shared/manage-skills" "$scripts" "$scripts/links.py" "$scripts/audit.py"; do
+      [ ! -L "$path" ] || exit 1
+    done
+    # Without arguments links.py only proves that Python 3.9+ can load it.
+    python3 -IB "$scripts/links.py" >&2 || exit 1
+    ready=1
+  }
   for source_root in "$shared" "$local_dir"; do
-    if [ -L "$source_root" ]; then set -- "$@" "$source_root"; fi
+    if [ -L "$source_root" ]; then
+      [ -d "$source_root" ] || exit 1
+      require_checker
+      python3 -IB "$scripts/links.py" "$source_root" >&2 || exit 1
+    fi
+  done
+  for source_root in "$shared" "$local_dir"; do
     for source in "$source_root"/*; do
-      if [ -L "$source" ] || [ -L "$source/SKILL.md" ]; then
-        set -- "$@" "$source/SKILL.md"
+      if [ -L "$source" ] && [ ! -e "$source" ]; then
+        :
+      elif [ ! -d "$source" ]; then
+        continue
+      elif [ ! -f "$source/SKILL.md" ]; then
+        # Match setup: never replace a working link with an incomplete skill.
+        :
+      elif [ -L "$source" ] || [ -L "$source/SKILL.md" ]; then
+        require_checker
+        python3 -IB "$scripts/links.py" "$source/SKILL.md" >&2 && continue
+      else
+        continue
       fi
+      name="${source##*/}"
+      name_listed "$name" "$blocked" || blocked="$blocked$name$nl"
     done
   done
-  [ "$#" -gt 0 ] || exit 0
-  # Never run the check through a source link we are about to inspect.
-  scripts="$shared/manage-skills/scripts"
-  for path in "$shared" "$shared/manage-skills" "$scripts" "$scripts/links.py" "$scripts/audit.py"; do
-    [ ! -L "$path" ] || exit 1
-  done
-  python3 -IB "$scripts/links.py" "$@"
+  printf '%s' "$blocked"
 )
 
 # Symlink each skill directory from src into dest. Skip missing globs and hidden names.
@@ -64,6 +106,7 @@ link_skills_from(){
     case "$name" in
       .*) continue ;;
     esac
+    skill_blocked "$name" && continue
     # Pick the local override before linking instead of replacing it twice.
     if [ "$src" = "$shared" ] && [ -d "$local_dir/$name" ]; then
       continue
@@ -102,6 +145,7 @@ sync_skill_target(){
       case "$name" in
         .*) continue ;;
       esac
+      skill_blocked "$name" && continue
       # Omit link-only skills that belong to another tool. A shared or local
       # skill can still be linked here when its name is occupied in the merge dir.
       if [ -L "$entry" ] && [ ! -d "$shared/$name" ] && [ ! -d "$local_dir/$name" ]; then
@@ -122,7 +166,9 @@ sync_skill_target(){
       fi
     done
     # Prune our stale links (skill removed or renamed upstream of the merge dir).
+    # A blocked source may resolve through any of them, so wait until it is fixed.
     for target in "$target_dir"/*; do
+      [ -z "$blocked_skills" ] || break
       [ -L "$target" ] || continue
       name="$(basename "$target")"
       if [ -d "$shared/$name" ] || [ -d "$local_dir/$name" ]; then
@@ -132,13 +178,25 @@ sync_skill_target(){
       rm -f "$target"
     done
   elif [ -L "$target_dir" ]; then
-    case "$(readlink "$target_dir")" in
+    root_target=$(readlink "$target_dir")
+    case "${root_target%/}" in
       "$dest") ;;
-      "$shared"|"$physical_shared") ln -sfn "$dest" "$target_dir" ;;
+      "$shared"|"$physical_shared")
+        # A blocked override may still resolve through the legacy root.
+        if [ -n "$blocked_skills" ]; then
+          warn "leaving legacy skills link in place until blocked skills are fixed: $target_dir"
+        else
+          ln -sfn "$dest" "$target_dir"
+        fi ;;
       *) warn "leaving custom skills link in place: $target_dir" ;;
     esac
   elif [ ! -e "$target_dir" ]; then
-    ln -s "$dest" "$target_dir"
+    # A blocked source may resolve through this path.  Creating it could close a loop.
+    if [ -n "$blocked_skills" ]; then
+      warn "deferring $target_dir until blocked skills are fixed"
+    else
+      ln -s "$dest" "$target_dir"
+    fi
   else
     warn "leaving custom skills file in place: $target_dir"
   fi
@@ -158,19 +216,46 @@ link_agent_skills(){
   dest="$HOME/.agents/skills"
 
   if [ -L "$HOME/.agents" ] || { [ -e "$HOME/.agents" ] && [ ! -d "$HOME/.agents" ]; }; then
-    fail "refusing to write through custom skill parent: $HOME/.agents"
+    warn "leaving agent skills unchanged: $HOME/.agents is a custom link or file. Skipping skill links."
+    return 0
   fi
-  if ! check_skill_sources; then
+  if { [ -e "$local_dir" ] || [ -L "$local_dir" ]; } && [ ! -d "$local_dir" ]; then
+    warn "leaving agent skills unchanged: $local_dir is not a directory. Skipping skill links."
+    return 0
+  fi
+  if ! blocked_skills=$(check_skill_sources); then
     warn "leaving agent skills unchanged: could not verify linked skill sources. Check Python 3.9+ and run audit skills."
     return 0
   fi
+  # Command substitution drops the final newline of the list.
+  nl='
+'
+  if [ -n "$blocked_skills" ]; then
+    blocked_skills="$blocked_skills$nl"
+  fi
+  remaining="$blocked_skills"
+  while [ -n "$remaining" ]; do
+    name="${remaining%%"$nl"*}"
+    remaining="${remaining#*"$nl"}"
+    warn "leaving agent skill $name unchanged: its source is incomplete, has a broken link, or depends on an installed link. Fix it and run audit skills."
+  done
   if [ -L "$dest" ]; then
-    case "$(readlink "$dest")" in
-      "$shared"|"$physical_shared") rm -f "$dest" ;;
-      *) fail "refusing to replace custom skills link: $dest" ;;
+    root_target=$(readlink "$dest")
+    case "${root_target%/}" in
+      "$shared"|"$physical_shared")
+        # A blocked override may still resolve through the legacy root.
+        if [ -n "$blocked_skills" ]; then
+          warn "leaving agent skills unchanged until blocked skills are fixed: $dest is a legacy link"
+          return 0
+        fi
+        rm -f "$dest" ;;
+      *)
+        warn "leaving agent skills unchanged: custom skills link $dest. Skipping skill links."
+        return 0 ;;
     esac
   elif [ -e "$dest" ] && [ ! -d "$dest" ]; then
-    fail "refusing to replace custom skills file: $dest"
+    warn "leaving agent skills unchanged: custom skills file $dest. Skipping skill links."
+    return 0
   fi
   mkdir -p "$local_dir" "$dest"
 
@@ -179,7 +264,12 @@ link_agent_skills(){
 
   # Prune only stale links owned by dotfiles or skills-local; leave package-managed
   # (e.g. omarchy) or third-party symlinks in ~/.agents/skills untouched.
+  # A blocked source may resolve through a stale link, so wait until it is fixed.
+  if [ -n "$blocked_skills" ]; then
+    warn "deferring stale skill link cleanup until blocked skills are fixed"
+  fi
   for entry in "$dest"/*; do
+    [ -z "$blocked_skills" ] || break
     [ -L "$entry" ] || continue
     name="$(basename "$entry")"
     case "$name" in

@@ -171,8 +171,11 @@ def inspect(folder, bundled=False):
         return Skill(folder.name, file, "", reason)
 
 
-def entries(root, problems):
-    """List visible directories, including broken links that deploy won't enumerate."""
+def entries(root, problems, broken=None):
+    """List visible directories, including broken links that deploy won't enumerate.
+
+    With a broken dict, report broken child links there by name instead of in problems.
+    """
     try:
         if not root.is_dir():
             if is_link(root) or root.exists():
@@ -188,7 +191,11 @@ def entries(root, problems):
         if child.is_dir():
             yield child
         elif is_link(child) and not child.exists():
-            problems.add(f"Broken link {display(child)} -> {os.readlink(child)}.  Check the source before relinking.")
+            message = f"Broken link {display(child)} -> {os.readlink(child)}.  Check the source before relinking."
+            if broken is None:
+                problems.add(message)
+            else:
+                broken[child.name] = message
 
 
 def scan(root, problems, synced, depth=0):
