@@ -28,7 +28,7 @@ resolve a thread.
 4. Follow [engineering-standards](../../engineering-standards/SKILL.md) before fixes and [PR write checks](../SKILL.md#before-a-write) before every host change or push.  Respect [Git authentication](../../git-host-auth/SKILL.md).  Rerun CI only for a supported transient cause and only when authorized.  If an authorized branch update or conflict resolution changes the head, verify the change.  At either full level, push that change and restart at step 1 before review.  Never rewrite published history without separate authorization.
 5. Require an independent review at either full level, or whenever explicitly requested.  By default, run one fresh, read-only subagent using the implementing model (or active session model on an existing PR without an implementation step, or an explicitly named review model), following the target fingerprint and read-only rules in [council](../../council/SKILL.md#identify-the-target).  Use [council](../../council/SKILL.md) only when requested (for example `use council` or an explicit multi-model roster).  Use the caller's model settings.  Reuse a complete, current review only if it meets the [readiness criteria for review evidence](#readiness-check).  Otherwise run a fresh round.  Wait for independent results before editing.  Keep findings private.  Stop on incomplete results and repeat stale reviews on the current target.  Evaluate findings against the code.
 6. Batch fixes for the underlying CI failures and accepted review findings within scope.  Verify locally, refresh evidence, and stop for local-only work.  When publishing changes, commit and push once per batch, confirm the head, and [update the description](publication.md#publish-or-update).  Reuse existing commits on retries.  At either full level, return to step 1 after any push and get fresh review clearance in the active review mode before public responses.
-7. Preserve draft state unless authorized to promote.  At either full level, promote only after the required independent review clears the current revision.  Recheck the target and confirm auto-merge and queue enrollment are off immediately beforehand.  Inspect newly triggered CI and feedback.  Handle [public responses](#public-responses) only within scope.  One pass ends here.  For continuous work, repeat on changes or wait for pending checks and reviews until the requested condition is met.  At either full level, require the [readiness check](#readiness-check) before returning success to story.
+7. Preserve draft state unless authorized to promote.  At either full level, mark the PR ready for review (out of draft) once the required independent review clears the current revision, unless the user requested `full stop draft` (or "keep it a draft").  Recheck the target and confirm auto-merge and queue enrollment are off immediately beforehand.  Inspect newly triggered CI and feedback.  Handle [public responses](#public-responses) only within scope.  One pass ends here.  For continuous work, repeat on changes or wait for pending checks and reviews until the requested condition is met.  At either full level, require the [readiness check](#readiness-check) before returning success to story.
 
 ## Public responses
 
@@ -42,10 +42,11 @@ triggered by updates before declaring readiness.
 ## Readiness check
 
 For either full level, require current evidence on the exact PR before
-returning control to story.  Check the open, non-draft, mergeable state,
-branch policy, required checks on the current revision and any merge
-candidate, required approvals, completed bot reviews, and resolved blocking
-feedback.  Confirm auto-merge is off and the PR is unqueued.
+returning control to story.  Check the open, non-draft (unless `full stop draft`
+was requested), mergeable state, branch policy, required checks on the current
+revision and any merge candidate, required approvals (when out of draft),
+completed bot reviews, and resolved blocking feedback.  Confirm auto-merge is
+off and the PR is unqueued.
 Before reusing a complete review, confirm it matches the active review mode.
 For council, resolve the [current roster](../../council/SKILL.md#select-reviewers).
 Require the same review mode, providers, models, effort, repository, target

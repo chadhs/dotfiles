@@ -74,14 +74,15 @@ already in the conversation.  In Codex you can also say
 | --- | --- | --- |
 | `plan story ABC-123` | Reads the issue and code, recommends decisions, and asks about material choices.  Makes no changes. | A plan you can steer. |
 | `start story ABC-123` | Implements, verifies, publishes a draft, gets one private independent review, and fixes valid findings. | The draft opens for you, even if CI is pending.  No reviewer requests. |
-| `full stop ABC-123` | Works through independent review (single implementing-model reviewer by default, or council with `use council`), fixes, CI, and required approvals.  Never merges, enables auto-merge, or enters a merge queue. | The ready PR opens for you to merge or queue. |
+| `full stop ABC-123` | Works through independent review (single implementing-model reviewer by default, or council with `use council`), fixes, CI, and required approvals.  Marks the PR ready for review by default; use `full stop draft` to keep it a draft.  Never merges, enables auto-merge, or enters a merge queue. | The ready (or draft, for `full stop draft`) PR opens for you. |
 | `full send ABC-123` | Follows the same review process, merges the reviewed revision under repository rules, and runs [post-merge cleanup](skills/story/SKILL.md#clean-up-after-merge) on its own eligible worktree and branches. | The merged PR opens after confirmation. |
 
 For just a worktree, use `start story ABC-123, setup only`.  For changes to
 an approved plan, keep talking in the same thread.  For example, `keep the
 existing API and start story` uses that decision, and `take it to full stop`
 continues on the draft.  `full send, but leave the merge to me` means
-`full stop`.  A bare ticket mention or "looks good" doesn't raise autonomy.
+`full stop`.  Say `full stop draft` (or `finish PR 42 draft`) to run the
+full stop loop while keeping the PR in draft.  A bare ticket mention or "looks good" doesn't raise autonomy.
 
 After a manual merge, say `cleanup worktrees` or `clean up worktrees`
 (optionally naming one PR) to reconcile eligible merged story worktrees in
@@ -173,7 +174,7 @@ branch's PR.  In Codex, try `$pull-requests check PR 42`.
 | `check PR 42` or `is PR 42 ready?` | Read-only status and blockers. | One update. |
 | `watch PR 42` | Read-only monitoring, even if CI fails. | The requested event or the first actionable update. |
 | `fix PR 42` | Fix current CI failures and review findings, verify, push, reply, resolve threads, and request eligible re-reviews. | One pass.  Preserve draft status and report new or pending work. |
-| `finish PR 42` | Run `full stop` on the existing PR.  Fix conflicts, CI failures, and review findings.  Repeat independent review (or council with `use council`), follow new feedback, and wait for approvals. | Open the PR for you to merge or queue, or report a genuine blocker. |
+| `finish PR 42` | Run `full stop` on the existing PR (marks ready for review by default; add `draft` to keep it a draft).  Fix conflicts, CI failures, and review findings.  Repeat independent review (or council with `use council`), follow new feedback, and wait for approvals. | Open the PR for you to merge or queue, or report a genuine blocker. |
 | `full send PR 42` | Run the same readiness checks, merge under repository rules, and clean up its eligible story worktree and branches. | Open the confirmed merged PR or report a blocker. |
 
 `address feedback` and `address PR feedback` still mean `fix PR`.
@@ -257,32 +258,37 @@ contain private skill names, descriptions, and paths.
 
 ### Choose a council for this machine
 
-Say `configure council` on each computer where you want a different council.
-For example, `configure council on this machine to use Astra high on Codex
-and Neon high on Antigravity only`.  Use `show council` to check the result.
-Setup never runs during deployment or a review.
+`setup skills` prompts once per unconfigured machine for council and
+acceleration preferences, defaulting to **auto**.  `audit skills` stays
+read-only and flags unconfigured preference files without changing anything.
+You can also run `configure council` anytime to switch between auto mode and
+a pinned roster, or `show council` to check the result.  Deployment never
+changes machine preferences.
 
 1. A roster named in a request or story applies just to that work.
 2. Otherwise, `~/.agents/council.json` (Windows `%USERPROFILE%\.agents\council.json`)
-   replaces the whole roster on this machine.  An omitted provider stays out.
-3. With no local file, the [shared defaults](skills/council/assets/defaults.json)
-   use GPT-6.3 Astra and Gemini 4 Neon, plus the latest stable Claude Opus
-   when a subscription is available.  There's no API billing fallback.
+   sets either `{"mode": "auto"}` or a pinned `reviewers` array for this machine.
+   In auto mode, the coordinating model inspects the runtime's enabled providers
+   (such as T3's `orchestrator_capabilities`) and selects strong models across
+   at least two distinct vendors.  A pinned list replaces automatic selection
+   completely; omitted providers stay out.
+3. With no local file, council defaults to `{"mode": "auto"}`.
 
 For manual setup, run this from the checkout root.  Omit `--init` to
-display and validate the current roster.  On Windows use `py -3` in
+display and validate the current setting.  On Windows use `py -3` in
 place of `python3`.
 
 ```sh
 python3 -IB utils/agents/skills/council/scripts/roster.py --init
 ```
 
-This creates a local copy without overwriting existing settings.  Edit
-the list to include at least two required models from different vendors.
-Use the runtime's provider instance ID for `provider`, the model maker for
-`vendor`, and the model ID for `model`.  Optional fields are `effort` and
-`optional`.  Keep credentials out of the file.  Invalid settings stop the
-review.  To resume following shared defaults, move the local file aside.
+This creates `~/.agents/council.json` with `{"mode": "auto"}` without
+overwriting existing settings.  To pin specific reviewers instead, save a
+`reviewers` array with at least two required models from different vendors,
+using the runtime's provider instance ID for `provider`, the model maker for
+`vendor`, and the model ID for `model` (plus optional `effort` and `optional`
+fields).  Keep credentials out of the file.  Invalid settings stop the
+review.
 
 ### Choose acceleration preferences
 

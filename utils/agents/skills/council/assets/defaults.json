@@ -1,7 +1,0 @@
-{
-  "reviewers": [
-    {"provider": "codex", "vendor": "openai", "model": "gpt-6.3-astra"},
-    {"provider": "antigravity", "vendor": "google", "model": "gemini-4-neon"},
-    {"provider": "claudeAgent", "vendor": "anthropic", "model": "latest-opus", "optional": true}
-  ]
-}

@@ -94,9 +94,8 @@ def minimal_checkout(checkout, names=("story", "accelerate")):
         ROOT / SHARED / "manage-skills", shared / "manage-skills",
         ignore=shutil.ignore_patterns("__pycache__"),
     )
-    for rel in ("council/SKILL.md", "council/assets/defaults.json"):
-        (shared / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(ROOT / SHARED / rel, shared / rel)
+    (shared / "council").mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / SHARED / "council/SKILL.md", shared / "council/SKILL.md")
     for name in names:
         skill(shared, name)
     return shared

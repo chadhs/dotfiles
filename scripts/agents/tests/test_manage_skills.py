@@ -144,6 +144,21 @@ class ManageSkillsTests(unittest.TestCase):
         report = self.manage("show")
         for model in ("review-a", "review-b", "parallel-model"):
             self.assertIn(model, report)
+        audit_report = self.manage("audit")
+        self.assertIn("council: machine preferences", audit_report)
+        self.assertIn("accelerate: machine preferences", audit_report)
+        self.manage("setup", unchanged=True)
+
+    def test_audit_reports_unconfigured_and_saved_auto_preferences(self):
+        self.manage("setup")
+        unconfigured = self.manage("audit")
+        self.assertIn("council: unconfigured (auto; run 'setup skills' or 'configure council')", unconfigured)
+        self.assertIn("accelerate: unconfigured (auto; run 'setup skills' or 'configure accelerate')", unconfigured)
+        (self.merged.parent / "council.json").write_text('{"mode": "auto"}\n', encoding="utf-8")
+        (self.merged.parent / "accelerate.json").write_text('{"swarm": {}, "zerg": {}}\n', encoding="utf-8")
+        configured = self.manage("audit")
+        self.assertIn("council: auto", configured)
+        self.assertIn("accelerate: auto", configured)
         self.manage("setup", unchanged=True)
 
     def test_local_skill_and_override_removal(self):
