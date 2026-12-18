@@ -57,32 +57,40 @@ unavailable required settings or reviews and stop the affected step.
 Never silently substitute an unavailable selection.
 Leave accounts, billing arrangements, and saved settings unchanged.
 
+## Parallelize
+
+Both modes split work into as many parallel sub-tasks as finish it more
+efficiently, limited only by `max_workers`, runtime limits, and one writer
+per file.  Handle a task locally when delegating it would take longer.
+Swarm spares no expense to get it right and fast.  Zerg optimizes only for
+elapsed time.
+
 ## Swarm
 
-Prioritize correctness and completeness over cost and elapsed time.
+Get it right, then fast, regardless of cost.
 
-**Confirm models first.**  When swarm starts, before dispatching
-swarm-controlled work (keep work already in progress), resolve the model and
-effort field by field for each phase swarm covers: apply explicit user
+**Confirm models first.**  Ask when the user makes the swarm request, not
+when a later swarm phase begins, so an autonomous run never pauses mid-loop.
+Keep work already in progress.  Resolve the model and effort field by field
+for the current phase and every later phase swarm covers: apply explicit user
 choices, then saved `swarm` settings.  Swarm controls only the fields still
 unset.  Required reviewers, default or council, are never swarm work.  In a
-review phase, swarm controls only the extra review assignments it adds.  If
-any controlled field is unset, ask one question covering all of them for
-every later swarm-controlled phase of the operation.  Phases outside swarm
-keep their own settings.  Skip the question when swarm controls no unset
-field, such as `swarm the review` adding nothing beyond the required reviewers.
+review phase, swarm controls only the extra review assignments it may add.
+Phases outside swarm keep their own settings.  Ask one question covering
+every controlled field still unset, grouping phases that share the same unset
+fields.  Skip it when swarm controls no unset field.
 
-- Recommend the thread's current model.  For effort, recommend the thread's current reasoning level when the runtime reports it and the chosen model supports it, otherwise that model's default, and say which applies.  If the user picks a model without an effort, apply this rule without asking again.
-- Offer one alternative: the strongest suitable catalog model at maximum supported reasoning when both fields are unset (GPT-6.3 Astra is an example), the strongest suitable model with the set effort when only the model is unset, or the chosen model's maximum when only effort is unset.  Omit it when it matches the recommendation.  Invite any other catalog choice.
-- The answer is a swarm choice for this operation, including when swarm resumes after a phase in another mode.  It isn't a story-wide or council setting, and it expires with the operation.  Don't ask again during the operation; a later user choice replaces it.  Workers never ask.
-- In an unattended run (a scheduled task, delegated child, or headless run with no interactive user), fill only the unset fields using the recommendation rule above, without asking, and report the choice.
+- **Recommendation.**  The thread's current model when the runtime reports it, can dispatch it, and it supports any set effort.  Otherwise a catalog model that does, or the runtime's default delegation model.  For effort, the thread's reasoning level when reported and supported by the chosen model, otherwise that model's default.  Say which applies.  If the user answers with only a model or only an effort, fill the other unset field with this rule without asking again.
+- **Alternative.**  Offer one per group: the strongest suitable catalog model at maximum supported reasoning when both fields are unset (GPT-6.3 Astra is an example), the strongest suitable model that supports the set effort when only the model is unset, or the chosen model's maximum when only effort is unset.  Omit it when it matches the recommendation, and invite any other catalog choice.  If no catalog model supports a set effort, report it and stop the affected step.
+- **Scope.**  The answer applies to work swarm dispatches, and to local work where the session can switch.  It isn't a task-wide restriction, a story-wide setting, a council setting, or a review model choice, and it expires with the operation.  The default reviewer still follows story's rule: it uses the implementing model, which may be swarm's choice, at its own effort (an explicit review or story effort, otherwise the runtime default).
+- **No repeats.**  Don't ask again for resolved fields during the operation, including after a phase in another mode.  A later user choice replaces them.  If swarm later expands to fields not yet resolved, reuse the earlier answer where it applies and fill the rest with the recommendation rule without asking.  Workers never ask.
+- **Unattended runs.**  In a scheduled task, delegated child, or headless run with no interactive user, fill only the unset fields with the recommendation rule, without asking, and report the choice.
 
-Define what proves success and start as many useful independent
-assignments as capacity allows.  Have specialists
-explore alternatives, challenge assumptions independently, and look for
-missed cases.  Run additional passes in waves if needed.  Test competing
-claims against the source and seek independent scrutiny of the highest-risk
-decisions within the workflow's review limits.
+Define what proves success.  Have specialists explore alternatives,
+challenge assumptions independently, and look for missed cases.  Run
+additional passes in waves if needed.  Test competing claims against the
+source and seek independent scrutiny of the highest-risk decisions within
+the workflow's review limits.
 
 ## Zerg
 
@@ -91,9 +99,9 @@ mode or priority service where supported and permitted.  Lower reasoning
 alone doesn't enable fast mode.  If unavailable, use the fastest allowed
 configuration and report the limitation.  Start the critical path immediately.
 Split independent work into small assignments, fill available slots, and
-dispatch newly unblocked tasks as results arrive.  Handle tiny tasks locally
-when coordination takes longer.  Escalate a stuck assignment to a stronger
-permitted model when that saves time.  Parallelize independent checks.
+dispatch newly unblocked tasks as results arrive.  Escalate a stuck
+assignment to a stronger permitted model when that saves time.  Parallelize
+independent checks.
 
 ## Coordinate and verify
 

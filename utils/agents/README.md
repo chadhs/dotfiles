@@ -203,8 +203,8 @@ you can also use `$accelerate swarm` or `$accelerate zerg`.
 
 | Mode | Example request | How the agent works |
 | --- | --- | --- |
-| `swarm` | `swarm plan story ABC-123` | Prioritizes getting it right, even at higher cost.  When a model or reasoning level isn't already chosen or saved, asks once at the start, recommending the thread's current ones and offering the strongest suitable model at maximum reasoning.  Then it explores alternatives in parallel and checks conclusions independently. |
-| `zerg` | `zerg fix PR 42 locally` | Prioritizes finishing quickly.  Splits work into small parallel assignments and uses fast models with fast mode or priority service when available. |
+| `swarm` | `swarm plan story ABC-123` | Spares no expense to get it right and fast.  When a model or reasoning level isn't already chosen or saved, asks once when you request swarm, recommending the thread's current ones and offering a stronger option.  Then it spreads work across as many parallel workers as help, explores alternatives, and checks conclusions independently. |
+| `zerg` | `zerg fix PR 42 locally` | Optimizes purely for speed.  Spreads work across as many small parallel assignments as help and uses fast models with fast mode or priority service when available. |
 
 Say `swarm it` or `zerg it` to switch for the rest of the current task
 without repeating your request or restarting completed work.  For example,
@@ -303,7 +303,7 @@ describes the JSON format for manual configuration.
 Explicit task settings take precedence over `~/.agents/accelerate.json`
 (Windows `%USERPROFILE%\.agents\accelerate.json`).  Unset options use the
 mode's automatic choices, except that swarm asks once per operation for an
-unset model or effort (or uses the thread's current ones when unattended).
+unset model or effort (or fills them from the thread and model defaults when unattended).
 Acceleration leaves the active review mode, council roster, each council
 reviewer's model and effort, and review requirements intact.  Missing preference files are valid defaults.
 
