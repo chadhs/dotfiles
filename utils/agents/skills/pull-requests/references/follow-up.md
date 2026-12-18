@@ -44,9 +44,10 @@ triggered by updates before declaring readiness.
 For either full level, require current evidence on the exact PR before
 returning control to story.  Check the open, non-draft (unless `full stop draft`
 was requested), mergeable state, branch policy, required checks on the current
-revision and any merge candidate, required approvals (when out of draft),
-completed bot reviews, and resolved blocking feedback.  Confirm auto-merge is
-off and the PR is unqueued.
+revision and any merge candidate (skipping checks and reviewer requests that
+only run out of draft under `full stop draft`), required approvals (when out
+of draft), completed bot reviews, and resolved blocking feedback.  Confirm
+auto-merge is off and the PR is unqueued.
 Before reusing a complete review, confirm it matches the active review mode.
 For council, resolve the [current roster](../../council/SKILL.md#select-reviewers).
 Require the same review mode, providers, models, effort, repository, target

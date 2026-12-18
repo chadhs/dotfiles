@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -154,8 +155,13 @@ class ManageSkillsTests(unittest.TestCase):
         unconfigured = self.manage("audit")
         self.assertIn("council: unconfigured (auto; run 'setup skills' or 'configure council')", unconfigured)
         self.assertIn("accelerate: unconfigured (auto; run 'setup skills' or 'configure accelerate')", unconfigured)
-        (self.merged.parent / "council.json").write_text('{"mode": "auto"}\n', encoding="utf-8")
-        (self.merged.parent / "accelerate.json").write_text('{"swarm": {}, "zerg": {}}\n', encoding="utf-8")
+        for section, payload in (("council", {"mode": "auto"}), ("accelerate", {"swarm": {}, "zerg": {}})):
+            result = subprocess.run(
+                [sys.executable, "-IB", "-X", "utf8", self.manager, "configure", section],
+                env=self.env, cwd=self.root, input=json.dumps(payload),
+                capture_output=True, encoding="utf-8", timeout=15,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
         configured = self.manage("audit")
         self.assertIn("council: auto", configured)
         self.assertIn("accelerate: auto", configured)

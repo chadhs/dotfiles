@@ -28,17 +28,20 @@ as applicable.  Autonomy never overrides account separation.
 ## Get an existing PR ready
 
 `finish PR 42`, "get PR 42 ready", and "keep working on this PR until
-it's ready" mean **full stop**.  `full send PR 42` selects **full send**.
-Both authorize in-scope fixes, verified pushes, and reviewer replies
-through readiness.  Only the latter authorizes merging.
+it's ready" mean **full stop**.  `finish PR 42 draft` and "finish PR 42,
+keep it a draft" mean **full stop draft** (the same review, fix, and CI
+loop while keeping the PR in draft).  `full send PR 42` selects **full send**.
+Both full levels authorize in-scope fixes, verified pushes, and reviewer
+replies through readiness.  Only `full send` authorizes merging.
 
 Send `draft PR`, `open PR`, `update PR`, `check PR`, `watch PR`, `fix PR`,
 and limited requests such as "CI only" directly to
 [pull-requests](../pull-requests/SKILL.md#choose-the-scope).  Check and watch
 are read-only.  Fix takes one pass over current feedback and CI failures.
 Honor narrower instructions such as "CI only", "don't push", or "keep
-it a draft".  "Look at this PR" alone requests a read-only assessment.
-Stop at the requested scope without entering the full readiness loop.
+it a draft" outside `finish PR` or `full stop`.  "Look at this PR" alone
+requests a read-only assessment.  Stop at the requested scope without
+entering the full readiness loop.
 
 Resolve the URL, repository and PR number, or current branch's single
 matching PR.  Confirm the source repository, branch, head, and target.

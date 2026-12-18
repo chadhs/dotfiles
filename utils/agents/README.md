@@ -13,7 +13,7 @@ confirm what the agent can see.
 
 | Request | What happens |
 | --- | --- |
-| [`setup skills`](#install-or-repair-skills-only) | Audits the machine, repairs managed skill links, and audits again.  Keeps valid settings, local overrides, and third-party files.  A clean rerun needs no changes or prompts. |
+| [`setup skills`](#install-or-repair-skills-only) | Audits the machine, repairs managed skill links, prompts once for unconfigured `council` or `accelerate` preferences (defaulting to auto), and audits again.  Keeps valid settings, local overrides, and third-party files.  A clean rerun needs no changes or prompts. |
 | `show skills` | Lists the skills, what they do, and the current council and acceleration preferences.  Read-only. |
 | [`audit skills`](#audit-this-machine) | Reports missing skills, conflicts, invalid settings, and availability by agent.  Read-only. |
 | [`configure council`](#choose-a-council-for-this-machine) | Selects reviewers and reasoning levels for this machine.  Use `show council` to inspect them. |

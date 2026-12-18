@@ -5,8 +5,8 @@ Use [manage.py](../scripts/manage.py) with the Python command from
 accounts, run a review, start workers, or save credentials or prompts.
 
 1. Read `show council` or `show accelerate` first.  For an inspection or a one-off override, stop without saving.  Preserve existing choices outside the requested change.
-2. For requested provider, model, effort, or fast mode changes, check the runtime catalog for exact IDs and supported options.  If unavailable, ask only for missing IDs and label access unverified.  A worker cap alone needs no model selection.  Leave subscription checks to review time.
-3. Ask only about unresolved choices.  Offer the current selection and feasible alternatives.  Show the proposed settings before saving when the user has not specified them completely.  Cancellation, missing answers, or choosing to keep current settings requires no write.
+2. For requested provider, model, effort, or fast mode changes, check the runtime catalog for exact IDs and supported options.  If unavailable, ask only for missing IDs and label access unverified.  A worker cap alone needs no model selection.  Leave live provider availability checks to review time.
+3. Ask only about unresolved choices.  Offer the current selection and feasible alternatives.  Show the proposed settings before saving when the user has not specified them completely.  Cancellation, missing answers, or choosing to keep an already-saved file requires no write; confirming **Auto** for an unconfigured preference persists it so setup stops prompting.
 4. Supply the selection as JSON on standard input to `configure council` or `configure accelerate`.  Exclude the report's `source` field.  Verify the returned settings and location.  A malformed file requires an explicit replacement decision.  Never edit through a symlink.
 
 ## Council
