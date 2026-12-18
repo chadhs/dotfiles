@@ -127,7 +127,7 @@ def plan():
             fatal.add(f"{display(root)} points back to the installation.")
             continue
         # Without search permission every child looks missing, and its links stale.
-        if root.is_dir() and not os.access(root, os.R_OK | os.X_OK):
+        if os.path.isdir(root) and not os.access(root, os.R_OK | os.X_OK):
             fatal.add(f"Cannot list {display(root)}.  Check directory permissions.")
             continue
         broken = {}

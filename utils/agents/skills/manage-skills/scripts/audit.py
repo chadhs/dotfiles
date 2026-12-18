@@ -188,9 +188,11 @@ def entries(root, problems, broken=None):
     for child in children:
         if child.name.startswith(".") or child.name == "node_modules":
             continue
-        if child.is_dir():
+        # os.path never raises, unlike pathlib before Python 3.13 on EACCES.
+        # A link that cannot be inspected is reported as broken.
+        if os.path.isdir(child):
             yield child
-        elif is_link(child) and not child.exists():
+        elif is_link(child) and not os.path.exists(child):
             message = f"Broken link {display(child)} -> {os.readlink(child)}.  Check the source before relinking."
             if broken is None:
                 problems.add(message)

@@ -52,9 +52,19 @@ skill_blocked(){
 # other aliases stay custom.
 legacy_root_link(){
   root_target=$(readlink "$1") || return 1
-  root_target="${root_target%/}"
+  # Normalize like setup's os.path.abspath: drop "." parts and repeated slashes.
+  while :; do
+    case "$root_target" in
+      *//*) root_target="${root_target%%//*}/${root_target#*//}" ;;
+      */./*) root_target="${root_target%%/./*}/${root_target#*/./}" ;;
+      */.) root_target="${root_target%/.}" ;;
+      ?*/) root_target="${root_target%/}" ;;
+      *) break ;;
+    esac
+  done
   case "$root_target" in
-    "$shared"|"$physical_shared") return 0 ;;
+    # Setup only knows the physical checkout.  Other spellings follow below.
+    "$physical_shared") return 0 ;;
     */../*|*/..) return 1 ;;
     "$HOME"/*)
       [ "$physical_home/${root_target#"$HOME"/}" != "$physical_shared" ] || return 0 ;;
@@ -254,7 +264,7 @@ link_agent_skills(){
     return 0
   fi
   if ! blocked_skills=$(check_skill_sources); then
-    warn "leaving agent skills unchanged: could not verify skill sources. Check catalog permissions and Python 3.9+, then run audit skills."
+    warn "leaving agent skills unchanged: could not verify skill sources. Check for a missing manage-skills definition, an unreadable catalog, a catalog linked into the installation, or Python older than 3.9, then run audit skills."
     return 0
   fi
   # Command substitution drops the final newline of the list.

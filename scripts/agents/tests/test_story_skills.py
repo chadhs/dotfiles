@@ -252,6 +252,35 @@ class StorySkillsTests(unittest.TestCase):
             (home / ".agents/skills/mine").symlink_to(local / "mine")
             local.chmod(0o444)  # listable but not searchable
 
+        def consumer_dependency(home, checkout):
+            # The held override resolves through Claude's mirror, which must stay put.
+            shared = checkout / "utils/agents/skills"
+            for root in (".agents/skills", ".claude/skills"):
+                (home / root).mkdir(parents=True)
+            (home / ".claude/skills/story").symlink_to(shared / "story")
+            override = home / ".agents/skills-local/story"
+            override.mkdir(parents=True)
+            (override / "SKILL.md").symlink_to(home / ".claude/skills/story/SKILL.md")
+            (home / ".agents/skills/story").symlink_to(override)
+
+        def locked_link(home, checkout):
+            # Python before 3.13 raises instead of reporting this link as unusable.
+            locked = home / "locked"
+            (locked / "mine").mkdir(parents=True)
+            (home / ".agents/skills-local").mkdir(parents=True)
+            (home / ".agents/skills-local/mine").symlink_to(locked / "mine")
+            locked.chmod(0)
+
+        def dotted_alias(home, checkout):
+            (home / "dotfiles").symlink_to(checkout)
+            (home / ".agents").mkdir()
+            (home / ".agents/skills").symlink_to(f"{home}/./dotfiles//utils/agents/skills/.")
+
+        def logical_checkout(home, checkout):
+            # Setup only knows the physical checkout, so a logical spelling stays custom.
+            (home / ".agents").mkdir()
+            (home / ".agents/skills").symlink_to(checkout / "utils/agents/skills")
+
         def layout(home):
             state = {}
             for name in (".agents", ".claude", ".gemini", ".gemini/config",
@@ -274,22 +303,31 @@ class StorySkillsTests(unittest.TestCase):
             (other_alias, None, "custom skills link", 1),
             (missing_manager, None, "could not verify skill sources", 1),
             (installed_dependency, "story", None, 1),
+            (consumer_dependency, "story", None, 1),
+            (dotted_alias, None, None, 0),
+            (logical_checkout, None, "custom skills link", 1),
         ]
         if os.geteuid() != 0:
             # Permissions do not restrict root.
-            cases += [(unreadable_definition, "story", None, 1),
+            cases += [(locked_link, "mine", None, 1),
+                      (unreadable_definition, "story", None, 1),
                       (unsearchable_catalog, None, "could not verify skill sources", 1)]
         for fixture, held, warning, status in cases:
             with self.subTest(fixture=fixture.__name__), tempfile.TemporaryDirectory() as tmp:
                 layouts = []
                 for installer in ("deploy", "setup"):
                     home = Path(tmp).resolve() / installer
-                    aliased = fixture in (dotfiles_alias, other_alias)
+                    aliased = fixture in (dotfiles_alias, other_alias, dotted_alias)
                     checkout = home / ("src/dotfiles" if aliased else "dotfiles")
+                    if fixture is logical_checkout:
+                        (home / "data/code").mkdir(parents=True)
+                        (home / "code").symlink_to(home / "data/code")
+                        checkout = home / "code/dotfiles"
                     shutil.copytree(SKILLS, checkout / "utils/agents/skills")
                     fixture(home, checkout)
                     local = home / ".agents/skills-local"
-                    self.addCleanup(lambda folder=local: folder.is_dir() and folder.chmod(0o755))
+                    for folder in (local, home / "locked"):
+                        self.addCleanup(lambda f=folder: os.path.isdir(f) and f.chmod(0o755))
                     if installer == "deploy":
                         result = deploy_skills(home, checkout)
                         if warning:
@@ -304,8 +342,9 @@ class StorySkillsTests(unittest.TestCase):
                         # A held skill is still a finding, but nothing is left to change.
                         report = self.setup_skills(home, checkout, expected=status)
                         self.assertIn("Setup: 0 changes", report)
-                    if local.is_dir():
-                        local.chmod(0o755)
+                    for folder in (local, home / "locked"):
+                        if os.path.isdir(folder):
+                            folder.chmod(0o755)
                 self.assertEqual(layouts[0], layouts[1])
                 if fixture is held_override:
                     self.assertFalse(os.path.lexists(home / ".claude"))
