@@ -178,8 +178,71 @@ class StorySkillsTests(unittest.TestCase):
             [sys.executable, "-IB", manager, "setup"], cwd=home, env={"HOME": str(home), "PATH": os.defpath},
             capture_output=True, text=True, timeout=15,
         )
-        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        if expected is not None:
+            self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
         return result.stdout
+
+    @unittest.skipIf(os.name == "nt", "POSIX deployment only")
+    def test_deploy_and_setup_agree_on_held_and_ignored_sources(self):
+        def held_override(home, checkout):
+            # An empty override is held.  The stale link waits and no consumer root appears.
+            shared = checkout / "utils/agents/skills"
+            merged = home / ".agents/skills"
+            (shared / "fresh-skill").mkdir()
+            (shared / "fresh-skill/SKILL.md").write_text(
+                "---\nname: fresh-skill\ndescription: A new skill.\n---\nUse it.\n", encoding="utf-8")
+            merged.mkdir(parents=True)
+            (merged / "story").symlink_to(shared / "story")
+            (merged / "retired-skill").symlink_to(shared / "retired-skill")
+            (home / ".agents/skills-local/story").mkdir(parents=True)
+
+        def node_modules(home, checkout):
+            (home / ".agents/skills-local/node_modules/left-pad").mkdir(parents=True)
+
+        def dotfiles_alias(home, checkout):
+            (home / "dotfiles").symlink_to(checkout)
+            legacy = home / "dotfiles/utils/agents/skills"
+            for name in (".agents/skills", ".claude/skills"):
+                (home / name).parent.mkdir(parents=True)
+                (home / name).symlink_to(f"{legacy}/")
+
+        def layout(home):
+            state = {}
+            for name in (".agents", ".claude", ".gemini", ".gemini/config",
+                         ".agents/skills", ".claude/skills", ".gemini/config/skills"):
+                path = home / name
+                if path.is_symlink():
+                    state[name] = os.readlink(path).replace(str(home), "~")
+                elif path.is_dir() and name.endswith("skills"):
+                    state[name] = {entry.name: os.readlink(entry).replace(str(home), "~")
+                                   for entry in path.iterdir() if entry.is_symlink()}
+                else:
+                    state[name] = path.exists()
+            return state
+
+        for fixture, held in ((held_override, True), (node_modules, False), (dotfiles_alias, False)):
+            with self.subTest(fixture=fixture.__name__), tempfile.TemporaryDirectory() as tmp:
+                layouts = []
+                for installer in ("deploy", "setup"):
+                    home = Path(tmp).resolve() / installer
+                    checkout = home / ("src/dotfiles" if fixture is dotfiles_alias else "dotfiles")
+                    shutil.copytree(SKILLS, checkout / "utils/agents/skills")
+                    fixture(home, checkout)
+                    if installer == "deploy":
+                        result = deploy_skills(home, checkout)
+                        self.assertNotIn("custom skills", result.stderr)
+                        self.assertEqual("agent skill story" in result.stderr, held)
+                    else:
+                        self.setup_skills(home, checkout, expected=None)
+                    layouts.append(layout(home))
+                    if installer == "deploy":
+                        # A held skill is still a finding, but nothing is left to change.
+                        report = self.setup_skills(home, checkout, expected=1 if held else 0)
+                        self.assertIn("Setup: 0 changes", report)
+                self.assertEqual(layouts[0], layouts[1])
+                if held:
+                    self.assertFalse(os.path.lexists(home / ".claude"))
+                    self.assertIn("retired-skill", layouts[0][".agents/skills"])
 
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_setup_and_deploy_share_a_live_checkout_under_a_home_alias(self):
@@ -373,7 +436,7 @@ class StorySkillsTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_incomplete_override_keeps_working_links(self):
-        for case in ("empty", "manifest directory"):
+        for case in ("empty", "manifest directory", "shared"):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 home = Path(tmp).resolve()
                 shared = home / "dotfiles/utils/agents/skills"
@@ -384,7 +447,10 @@ class StorySkillsTests(unittest.TestCase):
                 deploy_skills(home)
                 # A work-in-progress override must not replace the working shared link.
                 override = home / ".agents/skills-local/accelerate"
-                override.mkdir()
+                if case == "shared":
+                    (shared / "accelerate/SKILL.md").unlink()
+                else:
+                    override.mkdir()
                 if case == "manifest directory":
                     (override / "SKILL.md").mkdir()
                 (shared / "fresh-skill").mkdir()
@@ -395,6 +461,30 @@ class StorySkillsTests(unittest.TestCase):
                 for root in roots:
                     self.assertEqual(os.readlink(root / "accelerate"), before[root], root)
                     self.assertTrue((root / "fresh-skill").samefile(shared / "fresh-skill"), root)
+
+    @unittest.skipIf(os.name == "nt" or os.geteuid() == 0, "POSIX permissions only")
+    def test_deploy_keeps_links_from_an_unreadable_catalog(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            shared = home / "dotfiles/utils/agents/skills"
+            shutil.copytree(SKILLS, shared)
+            local = home / ".agents/skills-local"
+            (local / "mine").mkdir(parents=True)
+            (local / "mine/SKILL.md").touch()
+            roots = (home / ".agents/skills", home / ".claude/skills", home / ".gemini/config/skills")
+            for root in roots:
+                root.mkdir(parents=True)
+            deploy_skills(home)
+            before = snapshot(home / ".agents/skills")
+            local.chmod(0)
+            try:
+                result = deploy_skills(home)
+            finally:
+                local.chmod(0o755)
+            self.assertIn("could not verify skill sources", result.stderr)
+            self.assertEqual(snapshot(home / ".agents/skills"), before)
+            for root in roots:
+                self.assertTrue((root / "mine").is_symlink(), root)
 
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_blocked_skill_defers_missing_consumer_roots(self):
@@ -413,6 +503,9 @@ class StorySkillsTests(unittest.TestCase):
             for root in consumers:
                 self.assertIn(f"deferring {root}", result.stderr)
                 self.assertFalse(os.path.lexists(root), root)
+            # Deferring a root also leaves its parents alone.
+            self.assertFalse(os.path.lexists(home / ".claude"))
+            self.assertFalse(os.path.lexists(home / ".gemini"))
             self.assertTrue((merged / "accelerate").samefile(shared / "accelerate"))
             self.assertFalse(os.path.lexists(merged / "story"))
 

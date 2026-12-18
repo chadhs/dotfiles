@@ -42,14 +42,16 @@ in `~/.agents/skills-local/`.
 
 Keep local definitions independent of installed links.  For symlinked skill
 sources, `deploy.sh` uses Python 3.9+ to check for loops.  Setup and
-deployment hold back only a skill whose source is invalid, broken, or depends
-on an installed link.  They leave every installed entry with that name in
-place, update the other skills, and warn.  While a skill is held, they also
-keep legacy whole-catalog links, defer removing stale links, and defer
-creating a missing agent skill directory, because a held source may resolve
-through them.  The next run after the repair finishes those changes.  A
-problem with a source catalog itself still stops all link changes.  Run
-`audit skills` to identify the affected source.
+deployment hold back only an invalid skill source.  Deployment holds a source
+without a regular `SKILL.md`, with a broken link, or that depends on an
+installed link.  Setup also validates the frontmatter.  Both leave every
+installed entry with that name in place, update the other skills, and warn.
+While a skill is held, they also keep legacy whole-catalog links, defer
+removing stale links, and defer creating a missing Claude or Antigravity skill
+directory, because a held source may resolve through them.  `~/.agents/skills`
+itself is still created.  The next run after the repair finishes those
+changes.  A problem with a source catalog itself still stops all link changes.
+Run `audit skills` to identify the affected source.
 
 ## Report the evidence
 

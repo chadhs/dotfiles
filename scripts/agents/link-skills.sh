@@ -46,6 +46,20 @@ skill_blocked(){
   name_listed "$1" "$blocked_skills"
 }
 
+# Recognize a whole-catalog link left by older installers.  Accept an absolute
+# alias of the checkout, such as ~/dotfiles, like setup does.  Relative
+# targets stay custom.
+legacy_root_link(){
+  root_target=$(readlink "$1") || return 1
+  root_target="${root_target%/}"
+  case "$root_target" in
+    "$shared"|"$physical_shared") return 0 ;;
+    /*) [ -d "$root_target" ] || return 1
+        [ "$(CDPATH='' cd -P -- "$root_target" 2>/dev/null && pwd -P)" = "$physical_shared" ] ;;
+    *) return 1 ;;
+  esac
+}
+
 # Check linked sources against the original installation before moving a
 # legacy directory or any consumer.  Ordinary directories need no Python.
 # Print each skill name that must stay unchanged, one per line.  Fail only
@@ -67,6 +81,10 @@ check_skill_sources() (
     ready=1
   }
   for source_root in "$shared" "$local_dir"; do
+    # Setup cannot list an unreadable catalog either.  Never prune its links.
+    if [ -d "$source_root" ] && { [ ! -r "$source_root" ] || [ ! -x "$source_root" ]; }; then
+      exit 1
+    fi
     if [ -L "$source_root" ]; then
       [ -d "$source_root" ] || exit 1
       require_checker
@@ -75,6 +93,8 @@ check_skill_sources() (
   done
   for source_root in "$shared" "$local_dir"; do
     for source in "$source_root"/*; do
+      # Setup ignores node_modules, as the glob ignores dot-names.
+      [ "${source##*/}" != node_modules ] || continue
       if [ -L "$source" ] && [ ! -e "$source" ]; then
         :
       elif [ ! -d "$source" ]; then
@@ -104,7 +124,7 @@ link_skills_from(){
     [ -d "$skill" ] || continue
     name="$(basename "$skill")"
     case "$name" in
-      .*) continue ;;
+      .*|node_modules) continue ;;
     esac
     skill_blocked "$name" && continue
     # Pick the local override before linking instead of replacing it twice.
@@ -136,14 +156,13 @@ sync_skill_target(){
     fi
     parent="${parent%/*}"
   done
-  mkdir -p "$(dirname "$target_dir")"
   if [ -d "$target_dir" ] && [ ! -L "$target_dir" ]; then
     # Preserve existing real entries and links owned by packages or other tools.
     for entry in "$dest"/*; do
       [ -d "$entry" ] || continue
       name="$(basename "$entry")"
       case "$name" in
-        .*) continue ;;
+        .*|node_modules) continue ;;
       esac
       skill_blocked "$name" && continue
       # Omit link-only skills that belong to another tool. A shared or local
@@ -179,22 +198,24 @@ sync_skill_target(){
     done
   elif [ -L "$target_dir" ]; then
     root_target=$(readlink "$target_dir")
-    case "${root_target%/}" in
-      "$dest") ;;
-      "$shared"|"$physical_shared")
-        # A blocked override may still resolve through the legacy root.
-        if [ -n "$blocked_skills" ]; then
-          warn "leaving legacy skills link in place until blocked skills are fixed: $target_dir"
-        else
-          ln -sfn "$dest" "$target_dir"
-        fi ;;
-      *) warn "leaving custom skills link in place: $target_dir" ;;
-    esac
+    if [ "${root_target%/}" = "$dest" ]; then
+      :
+    elif legacy_root_link "$target_dir"; then
+      # A blocked override may still resolve through the legacy root.
+      if [ -n "$blocked_skills" ]; then
+        warn "leaving legacy skills link in place until blocked skills are fixed: $target_dir"
+      else
+        ln -sfn "$dest" "$target_dir"
+      fi
+    else
+      warn "leaving custom skills link in place: $target_dir"
+    fi
   elif [ ! -e "$target_dir" ]; then
     # A blocked source may resolve through this path.  Creating it could close a loop.
     if [ -n "$blocked_skills" ]; then
       warn "deferring $target_dir until blocked skills are fixed"
     else
+      mkdir -p "${target_dir%/*}"
       ln -s "$dest" "$target_dir"
     fi
   else
@@ -224,7 +245,7 @@ link_agent_skills(){
     return 0
   fi
   if ! blocked_skills=$(check_skill_sources); then
-    warn "leaving agent skills unchanged: could not verify linked skill sources. Check Python 3.9+ and run audit skills."
+    warn "leaving agent skills unchanged: could not verify skill sources. Check catalog permissions and Python 3.9+, then run audit skills."
     return 0
   fi
   # Command substitution drops the final newline of the list.
@@ -240,19 +261,16 @@ link_agent_skills(){
     warn "leaving agent skill $name unchanged: its source is incomplete, has a broken link, or depends on an installed link. Fix it and run audit skills."
   done
   if [ -L "$dest" ]; then
-    root_target=$(readlink "$dest")
-    case "${root_target%/}" in
-      "$shared"|"$physical_shared")
-        # A blocked override may still resolve through the legacy root.
-        if [ -n "$blocked_skills" ]; then
-          warn "leaving agent skills unchanged until blocked skills are fixed: $dest is a legacy link"
-          return 0
-        fi
-        rm -f "$dest" ;;
-      *)
-        warn "leaving agent skills unchanged: custom skills link $dest. Skipping skill links."
-        return 0 ;;
-    esac
+    if ! legacy_root_link "$dest"; then
+      warn "leaving agent skills unchanged: custom skills link $dest. Skipping skill links."
+      return 0
+    fi
+    # A blocked override may still resolve through the legacy root.
+    if [ -n "$blocked_skills" ]; then
+      warn "leaving agent skills unchanged until blocked skills are fixed: $dest is a legacy link"
+      return 0
+    fi
+    rm -f "$dest"
   elif [ -e "$dest" ] && [ ! -d "$dest" ]; then
     warn "leaving agent skills unchanged: custom skills file $dest. Skipping skill links."
     return 0
