@@ -26,6 +26,10 @@ a paired `provider` and `model`, an `effort` ID, a boolean `fast`, and a
 positive integer `max_workers`.  Omitted fields keep existing preferences
 or use the [mode's defaults](../../accelerate/SKILL.md).  An explicit empty
 object such as `{"zerg": {}}` restores automatic choices for that mode.
+For swarm, an unset model or effort means an interactive swarm operation
+asks once, and an unattended one fills it from the thread or the model's
+defaults.  Saving the `provider` and `model` pair skips the model part, and
+saving `effort` skips the effort part.
 
 For example, a user starting with defaults could request a four-worker
 swarm and a six-worker zerg with fast mode enabled.
