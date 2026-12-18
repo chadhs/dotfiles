@@ -31,7 +31,7 @@ Acceleration alone never activates council.
 ## Apply machine preferences
 
 Before dispatch, run `python3 -IB ../manage-skills/scripts/manage.py show accelerate`
-from this skill's directory (use `py -3 -IB` on Windows).  The [manager](../manage-skills/scripts/manage.py)
+from this skill's directory (use `python -IB` or `py -3 -IB` on Windows).  The [manager](../manage-skills/scripts/manage.py)
 reads `~/.agents/accelerate.json`.  A missing file or empty mode uses the
 defaults below.  Stop on invalid settings and report the issue.
 
