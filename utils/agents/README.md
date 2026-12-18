@@ -1,96 +1,19 @@
 # Agent skills
 
-Ask in plain language or name a skill directly.  In Codex, try
-`$catch-up` or `$manage-skills audit`.  Each skill name below links to its
-instructions.  The [workflow backlog](backlog.md) tracks what's planned.
+Ask in plain language or name a skill directly.  For a typical change,
+[catch up](#catch-up-on-current-work), [plan the story](#choose-where-a-story-stops),
+[implement and test](#everyday-skills), [review the diff](#review-a-plan-or-diff),
+and [work on the PR](#work-on-a-pr).  Each step also works on its own.
 
-## Choose how a task runs
+On a new machine, jump to [setup](#install-or-repair-skills-only).
+The [workflow backlog](backlog.md) tracks what's planned.
 
-Use [`accelerate`](skills/accelerate/SKILL.md) with any task, including
-another skill.  Say the mode before the task or switch mid-task.  In Codex,
-you can also use `$accelerate swarm` or `$accelerate zerg`.
+## Catch up on current work
 
-| Mode | Example request | How the agent works |
-| --- | --- | --- |
-| `swarm` | `swarm plan story ABC-123` | Prioritizes getting it right, even at higher cost.  Uses the strongest suitable models at maximum reasoning, explores alternatives in parallel, and checks conclusions independently. |
-| `zerg` | `zerg fix PR 42 locally` | Prioritizes finishing quickly.  Splits work into small parallel assignments and uses fast models with fast mode or priority service when available. |
-
-Say `swarm it` or `zerg it` to switch for the rest of the current task
-without repeating your request or restarting completed work.  For example,
-start with `zerg full stop ABC-123`, then say `swarm the review`.  The agent
-returns to zerg after the review and still leaves the merge to you.
-
-Explicit limits like `use only Neon` or `at most three workers`
-take precedence.  Both preserve the council selection, account checks,
-and stopping point.  A plan stays read-only and a local fix stays local.
-
-Antigravity has a built-in `swarm`.  Say `accelerate using swarm` to select
-the dotfiles version explicitly.
-
-## Manage this machine
-
-Use [`manage-skills`](skills/manage-skills/SKILL.md) to inspect the current
-installation, repair links, or change machine preferences.
-
-| Request | What happens |
-| --- | --- |
-| `audit skills` | Reports missing skills, conflicts, invalid settings, and availability by agent.  Read-only. |
-| `show skills` | Lists the skills, what they do, and the current council and acceleration preferences.  Read-only. |
-| `setup skills` | Audits the machine, repairs managed skill links, and audits again.  Keeps valid settings, local overrides, and third-party files.  A clean rerun needs no changes or prompts. |
-| `configure council` | Selects reviewers and reasoning levels for this machine.  Use `show council` to inspect them. |
-| `configure accelerate` | Sets swarm and zerg preferences for this machine.  Use `show accelerate` to inspect them. |
-
-See [installation](#installation) for the standalone commands, including
-how to bootstrap a machine where the skill is missing.
-
-## Check status and review work
-
-| Skill | Example request | What happens |
-| --- | --- | --- |
-| [`catch-up`](skills/catch-up/SKILL.md) | `catch me up on the export PR` | Summarizes decisions, progress, blockers, and one next step.  Works from the conversation alone and checks live state when available.  Read-only. |
-| [`council`](skills/council/SKILL.md) | `council review this diff` | Gets independent reviews from the selected models.  Use `council plan` for a proposal or `council fix` for local fixes and a second review.  Neither publishes changes. |
-
-## Choose a council for this machine
-
-Say `configure council` on each computer where you want a different council.
-For example, `configure council on this machine to use Astra high on Codex
-and Neon high on Antigravity only`.  Use `show council` to check the result.
-Setup never runs during deployment or a review.
-
-1. A roster named in a request or story applies just to that work.
-2. Otherwise, `~/.agents/council.json` (Windows `%USERPROFILE%\.agents\council.json`)
-   replaces the whole roster on this machine.  An omitted provider stays out.
-3. With no local file, the [shared defaults](skills/council/assets/defaults.json)
-   use GPT-6.3 Astra and Gemini 4 Neon, plus the latest stable Claude Opus
-   when a subscription is available.  There's no API billing fallback.
-
-For manual setup, run this from the checkout root.  Omit `--init` to
-display and validate the current roster.  On Windows use `py -3` in
-place of `python3`.
-
-```sh
-python3 -IB utils/agents/skills/council/scripts/roster.py --init
-```
-
-This creates a local copy without overwriting existing settings.  Edit
-the list to include at least two required models from different vendors.
-Use the runtime's provider instance ID for `provider`, the model maker for
-`vendor`, and the model ID for `model`.  Optional fields are `effort` and
-`optional`.  Keep credentials out of the file.  Invalid settings stop the
-review.  To resume following shared defaults, move the local file aside.
-
-## Choose acceleration preferences
-
-Try `configure accelerate so zerg uses fast mode with at most four workers`.
-You can choose a provider and model together, reasoning effort, fast mode,
-and a concurrent worker limit for either mode.  Use `show accelerate` to
-check the result.  The [configuration guide](skills/manage-skills/references/configuration.md)
-describes the JSON format for manual configuration.
-
-Explicit task settings take precedence over `~/.agents/accelerate.json`
-(Windows `%USERPROFILE%\.agents\accelerate.json`).  Unset options use the
-mode's automatic choices.  Acceleration leaves the council roster and
-review requirements intact.  Missing preference files are valid defaults.
+Say `catch me up on the export PR` or use [`catch-up`](skills/catch-up/SKILL.md)
+directly with `$catch-up` in Codex.  You'll get the decisions, progress,
+blockers, and one next step.  The agent works from the conversation and
+checks live state when available.  This is read-only.
 
 ## Choose where a story stops
 
@@ -115,6 +38,64 @@ Choose models and effort by phase, for example `plan story ABC-123 with
 Astra high`, then `start story using Neon high for review`.  Preferences
 carry forward for that story until changed.  A story-wide effort includes
 council.  A story-wide model leaves the council roster intact.
+
+## Everyday skills
+
+Agents can discover these skills from their descriptions.  Name a skill
+directly when you want to make its use explicit.  `setup skills` leaves
+your personal and project instructions alone.
+
+| Skill | Example request | What it covers |
+| --- | --- | --- |
+| [`engineering-standards`](skills/engineering-standards/SKILL.md) | `fix the export bug and show me how to verify it` | Demonstrates a failing case before bug fixes, writes tests alongside features, and scales verification to risk.  Covers dependencies, functional code where practical, and small related fixes, with or without a ticket. |
+| [`git-host-auth`](skills/git-host-auth/SKILL.md) | `check which account would open this PR` | Uses path-based Git and SSH for both hosts, direnv for GitHub CLI, and the stored personal login for GitLab CLI.  Stops on an unverified account. |
+| [`no-coauthor`](skills/no-coauthor/SKILL.md) | `draft a commit message for this diff` | Omits AI bylines, generated footers, and session links from commits, PRs, MRs, and comments.  Preserves credit for named human collaborators. |
+| [`communication-style`](skills/communication-style/SKILL.md) | `draft a review comment in my voice` | Uses conventional casing for issues, documents, and PR descriptions.  Chat and comments are mostly lowercase.  Repository writing guidance takes priority for the content it covers.  Direct replies keep your usual style.  Drafts stay local unless you ask to send them. |
+
+### Check the Git account
+
+Each checkout's existing Git and SSH settings apply to both hosts, including
+linked worktrees.  For GitHub, the [helper](skills/git-host-auth/scripts/scoped_gh.py)
+loads the approved direnv scope in a clean child process, matches the CLI
+login against the configured SSH key's account, and binds the command to
+the remote.  For GitLab, `glab` keeps using its stored personal login.
+Avoid native T3 host actions, including reads and watches, until they can
+verify the same identities.  If a tool requires incompatible authentication,
+stop the affected operation.  Check Antigravity's built-in `permissioned-github`
+restrictions before a push.  Never switch from SSH to HTTPS to get around
+a transport restriction.
+
+To check a GitHub checkout without reading or writing repository data,
+run the following from that checkout.  It contacts GitHub over SSH and
+checks the authenticated user.  See [GitHub usage](skills/git-host-auth/SKILL.md#github)
+for remote, credential directory, and PR options.
+
+```sh
+python3 -IB "$HOME/.agents/skills/git-host-auth/scripts/scoped_gh.py" -- check
+```
+
+### Write in your voice
+
+`communication-style` combines the former `unslop` and `i-have-adhd` skills.
+Say `normal mode` or `stop adhd mode` to suspend the extra reply structure
+for the session.  Plain writing preferences still apply.  The reply guidance
+adapts [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd/tree/24d22f783e57cb73c957848b588c6f651b6f9cd8/skills/i-have-adhd)
+at commit `24d22f783e57cb73c957848b588c6f651b6f9cd8` and retains its
+[MIT license](skills/communication-style/LICENSE).
+
+## Review a plan or diff
+
+Use [`council`](skills/council/SKILL.md) when you want independent reviews
+from the models [selected for this machine](#choose-a-council-for-this-machine).
+
+| Request | What happens |
+| --- | --- |
+| `council plan` | Review the proposed approach, tradeoffs, and verification plan. |
+| `council review this diff` | Review the current change and report findings in chat. |
+| `council fix` | Fix verified issues locally and run a fresh review if anything changed. |
+
+Standalone council requests never publish changes.  Both `full stop` and
+`full send` include council review as part of the story workflow.
 
 ## Work on a PR
 
@@ -150,45 +131,87 @@ with the change.  Keep the purpose and local verification easy to scan.
 Include screenshots or a short recording when they help reviewers judge
 the result.
 
-## Everyday skills
+## Choose how a task runs
 
-Agents can discover these skills from their descriptions.  Name a skill
-directly when you want to make its use explicit.  `setup skills` leaves
-your personal and project instructions alone.
+Use [`accelerate`](skills/accelerate/SKILL.md) with any task, including
+another skill.  Say the mode before the task or switch mid-task.  In Codex,
+you can also use `$accelerate swarm` or `$accelerate zerg`.
 
-| Skill | Example request | What it covers |
+| Mode | Example request | How the agent works |
 | --- | --- | --- |
-| [`communication-style`](skills/communication-style/SKILL.md) | `draft a review comment in my voice` | Uses conventional casing for issues, documents, and PR descriptions.  Chat and comments are mostly lowercase.  Repository writing guidance takes priority for the content it covers.  Direct replies keep your usual style.  Drafts stay local unless you ask to send them. |
-| [`engineering-standards`](skills/engineering-standards/SKILL.md) | `fix the export bug and show me how to verify it` | Demonstrates a failing case before bug fixes, writes tests alongside features, and scales verification to risk.  Covers dependencies, functional code where practical, and small related fixes, with or without a ticket. |
-| [`git-host-auth`](skills/git-host-auth/SKILL.md) | `check which account would open this PR` | Uses path-based Git and SSH for both hosts, direnv for GitHub CLI, and the stored personal login for GitLab CLI.  Stops on an unverified account. |
-| [`no-coauthor`](skills/no-coauthor/SKILL.md) | `draft a commit message for this diff` | Omits AI bylines, generated footers, and session links from commits, PRs, MRs, and comments.  Preserves credit for named human collaborators. |
+| `swarm` | `swarm plan story ABC-123` | Prioritizes getting it right, even at higher cost.  Uses the strongest suitable models at maximum reasoning, explores alternatives in parallel, and checks conclusions independently. |
+| `zerg` | `zerg fix PR 42 locally` | Prioritizes finishing quickly.  Splits work into small parallel assignments and uses fast models with fast mode or priority service when available. |
 
-Each checkout's existing Git and SSH settings apply to both hosts, including
-linked worktrees.  For GitHub, the [helper](skills/git-host-auth/scripts/scoped_gh.py)
-loads the approved direnv scope in a clean child process, matches the CLI
-login against the configured SSH key's account, and binds the command to
-the remote.  For GitLab, `glab` keeps using its stored personal login.
-Avoid native T3 host actions, including reads and watches, until they can
-verify the same identities.  If a tool requires incompatible authentication,
-stop the affected operation.  Check Antigravity's built-in `permissioned-github`
-restrictions before a push.  Never switch from SSH to HTTPS to get around
-a transport restriction.
+Say `swarm it` or `zerg it` to switch for the rest of the current task
+without repeating your request or restarting completed work.  For example,
+start with `zerg full stop ABC-123`, then say `swarm the review`.  The agent
+returns to zerg after the review and still leaves the merge to you.
 
-To check a GitHub checkout without reading or writing repository data,
-run the following from that checkout.  It contacts GitHub over SSH and
-checks the authenticated user.  See [GitHub usage](skills/git-host-auth/SKILL.md#github)
-for remote, credential directory, and PR options.
+Explicit limits like `use only Neon` or `at most three workers`
+take precedence.  Both preserve the council selection, account checks,
+and stopping point.  A plan stays read-only and a local fix stays local.
+
+Antigravity has a built-in `swarm`.  Say `accelerate using swarm` to select
+the dotfiles version explicitly.
+
+## Manage this machine
+
+Use [`manage-skills`](skills/manage-skills/SKILL.md) to inspect the current
+installation, repair links, or change machine preferences.  In Codex,
+try `$manage-skills audit`.
+
+| Request | What happens |
+| --- | --- |
+| `audit skills` | Reports missing skills, conflicts, invalid settings, and availability by agent.  Read-only. |
+| `show skills` | Lists the skills, what they do, and the current council and acceleration preferences.  Read-only. |
+| `setup skills` | Audits the machine, repairs managed skill links, and audits again.  Keeps valid settings, local overrides, and third-party files.  A clean rerun needs no changes or prompts. |
+| `configure council` | Selects reviewers and reasoning levels for this machine.  Use `show council` to inspect them. |
+| `configure accelerate` | Sets swarm and zerg preferences for this machine.  Use `show accelerate` to inspect them. |
+
+See [installation](#installation) for the standalone commands, including
+how to bootstrap a machine where the skill is missing.
+
+### Choose a council for this machine
+
+Say `configure council` on each computer where you want a different council.
+For example, `configure council on this machine to use Astra high on Codex
+and Neon high on Antigravity only`.  Use `show council` to check the result.
+Setup never runs during deployment or a review.
+
+1. A roster named in a request or story applies just to that work.
+2. Otherwise, `~/.agents/council.json` (Windows `%USERPROFILE%\.agents\council.json`)
+   replaces the whole roster on this machine.  An omitted provider stays out.
+3. With no local file, the [shared defaults](skills/council/assets/defaults.json)
+   use GPT-6.3 Astra and Gemini 4 Neon, plus the latest stable Claude Opus
+   when a subscription is available.  There's no API billing fallback.
+
+For manual setup, run this from the checkout root.  Omit `--init` to
+display and validate the current roster.  On Windows use `py -3` in
+place of `python3`.
 
 ```sh
-python3 -IB "$HOME/.agents/skills/git-host-auth/scripts/scoped_gh.py" -- check
+python3 -IB utils/agents/skills/council/scripts/roster.py --init
 ```
 
-`communication-style` combines the former `unslop` and `i-have-adhd` skills.
-Say `normal mode` or `stop adhd mode` to suspend the extra reply structure
-for the session.  Plain writing preferences still apply.  The reply guidance
-adapts [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd/tree/24d22f783e57cb73c957848b588c6f651b6f9cd8/skills/i-have-adhd)
-at commit `24d22f783e57cb73c957848b588c6f651b6f9cd8` and retains its
-[MIT license](skills/communication-style/LICENSE).
+This creates a local copy without overwriting existing settings.  Edit
+the list to include at least two required models from different vendors.
+Use the runtime's provider instance ID for `provider`, the model maker for
+`vendor`, and the model ID for `model`.  Optional fields are `effort` and
+`optional`.  Keep credentials out of the file.  Invalid settings stop the
+review.  To resume following shared defaults, move the local file aside.
+
+### Choose acceleration preferences
+
+Try `configure accelerate so zerg uses fast mode with at most four workers`.
+You can choose a provider and model together, reasoning effort, fast mode,
+and a concurrent worker limit for either mode.  Use `show accelerate` to
+check the result.  The [configuration guide](skills/manage-skills/references/configuration.md)
+describes the JSON format for manual configuration.
+
+Explicit task settings take precedence over `~/.agents/accelerate.json`
+(Windows `%USERPROFILE%\.agents\accelerate.json`).  Unset options use the
+mode's automatic choices.  Acceleration leaves the council roster and
+review requirements intact.  Missing preference files are valid defaults.
 
 ## Installation
 
