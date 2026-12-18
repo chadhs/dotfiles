@@ -40,6 +40,11 @@ retired name.  It preserves handmade relative links and reports conflicts.
 Check `audit --details` before setup if you use aliases.  Keep local overrides
 in `~/.agents/skills-local/`.
 
+Keep local definitions independent of installed links.  For symlinked skill
+sources, `deploy.sh` uses Python 3.9+ to check for loops before changing
+any skill links.  If that check fails, deployment leaves the installation
+in place and warns.  Run `audit skills` to identify the affected source.
+
 ## Report the evidence
 
 - Lead with problems or a clean result.  A nonzero exit can mean findings.  Read the report before diagnosing a tool failure.  If the helper is unavailable, inspect the [documented search paths](../../README.md#who-loads-what) read-only and state the limits.

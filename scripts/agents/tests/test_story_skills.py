@@ -215,6 +215,37 @@ class StorySkillsTests(unittest.TestCase):
                     self.assertTrue((root / "story").samefile(shared / "story"))
 
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
+    def test_deploy_checks_local_links_before_removing_legacy_roots(self):
+        consumers = (".agents/skills", ".claude/skills", ".gemini/config/skills")
+        for via in consumers:
+            with self.subTest(via=via), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp).resolve() / "home"
+                alias = home.parent / "home-alias"
+                shared = home / "dotfiles/utils/agents/skills"
+                shutil.copytree(SKILLS, shared)
+                alias.symlink_to(home)
+                for name in consumers:
+                    root = alias / name
+                    root.parent.mkdir(parents=True)
+                    root.symlink_to(shared)
+                local = alias / ".agents/skills-local/story"
+                local.mkdir(parents=True)
+                manifest = local / "SKILL.md"
+                manifest.symlink_to(os.path.relpath(alias / via / "story/SKILL.md", local))
+                deploy_skills(alias)
+                for name in consumers:
+                    self.assertTrue((alias / name / "story/SKILL.md").is_file())
+                    self.assertTrue((alias / name).samefile(shared))
+
+                # A link to an independent local definition is safe to install.
+                manifest.unlink()
+                shutil.copyfile(SKILLS / "story/SKILL.md", alias / "override.md")
+                manifest.symlink_to(alias / "override.md")
+                deploy_skills(alias)
+                for name in consumers:
+                    self.assertTrue((alias / name / "story").samefile(local))
+
+    @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_deploy_relinks_a_moved_default_checkout(self):
         for use_alias in (False, True):
             with self.subTest(use_alias=use_alias), tempfile.TemporaryDirectory() as tmp:

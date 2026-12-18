@@ -32,6 +32,27 @@ managed_skill_link() (
   [ "${1##*/}" = "${destination##*/}" ]
 )
 
+# Check linked sources against the original installation before moving a
+# legacy directory or any consumer.  Ordinary directories need no Python.
+check_skill_sources() (
+  set --
+  for source_root in "$shared" "$local_dir"; do
+    if [ -L "$source_root" ]; then set -- "$@" "$source_root"; fi
+    for source in "$source_root"/*; do
+      if [ -L "$source" ] || [ -L "$source/SKILL.md" ]; then
+        set -- "$@" "$source/SKILL.md"
+      fi
+    done
+  done
+  [ "$#" -gt 0 ] || exit 0
+  # Never run the check through a source link we are about to inspect.
+  scripts="$shared/manage-skills/scripts"
+  for path in "$shared" "$shared/manage-skills" "$scripts" "$scripts/links.py" "$scripts/audit.py"; do
+    [ ! -L "$path" ] || exit 1
+  done
+  python3 -IB "$scripts/links.py" "$@"
+)
+
 # Symlink each skill directory from src into dest. Skip missing globs and hidden names.
 link_skills_from(){
   src="$1"
@@ -50,14 +71,6 @@ link_skills_from(){
     skill_target="$dest/$name"
     if [ -L "$skill_target" ]; then
       managed_skill_link "$skill_target" || continue
-      # A local alias can point back through this installation.  Replacing
-      # its own target would leave every consumer with a symlink loop.
-      if [ "$src" = "$local_dir" ]; then
-        [ "$skill" -ef "$skill_target" ] && continue
-        if [ -L "$skill/SKILL.md" ] && [ "$skill/SKILL.md" -ef "$skill_target/SKILL.md" ]; then
-          continue
-        fi
-      fi
     elif [ -e "$skill_target" ]; then
       continue
     fi
@@ -146,6 +159,10 @@ link_agent_skills(){
 
   if [ -L "$HOME/.agents" ] || { [ -e "$HOME/.agents" ] && [ ! -d "$HOME/.agents" ]; }; then
     fail "refusing to write through custom skill parent: $HOME/.agents"
+  fi
+  if ! check_skill_sources; then
+    warn "leaving agent skills unchanged: could not verify linked skill sources. Check Python 3.9+ and run audit skills."
+    return 0
   fi
   if [ -L "$dest" ]; then
     case "$(readlink "$dest")" in

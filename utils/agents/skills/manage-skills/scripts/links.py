@@ -4,8 +4,13 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import stat
+import sys
 import tempfile
 from typing import Optional
+
+if __name__ == "__main__":
+    # deploy.sh invokes this check in isolated mode, like manage.py.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from audit import (AGY, CLAUDE, HOME, LOCAL, MERGED, PHYSICAL_HOME, SHARED, display, entries,
                    inspect, is_link, link_target, managed_target, stale_target)
@@ -21,6 +26,9 @@ def uses_install(path):
     """Detect sources that would become circular after replacing a managed link."""
     seen = set()
     while True:
+        # Two independent links can both use the same logical home prefix.
+        if path.is_relative_to(HOME):
+            path = PHYSICAL_HOME / path.relative_to(HOME)
         for part in reversed((path, *path.parents)):
             if part in INSTALL_ROOTS:
                 return True
@@ -173,3 +181,9 @@ def plan():
         else:
             populate(root, mirrors)
     return changes, problems
+
+
+if __name__ == "__main__":
+    for source in sys.argv[1:]:
+        if uses_install(Path(source)):
+            sys.exit(f"{source} depends on an installed link.  Check the source.")
