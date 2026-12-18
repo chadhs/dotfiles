@@ -28,7 +28,7 @@ what remains unverified.
 | `watch PR 42` or "watch only" | Monitor read-only until the requested event or a blocker. |
 | `fix PR 42` or "address PR feedback" | Handle current feedback and CI failures once.  Verify, push fixes, reply, resolve, and request eligible re-reviews.  Preserve draft status and stop. |
 | `finish PR 42` or "get this PR ready" | Hand off to story at `full stop`.  Leave it ready for the user to merge or queue. |
-| `full send PR 42` | Hand off to story at `full send` for readiness and a confirmed merge.  Leaving the merge to the user means `full stop`. |
+| `full send PR 42` | Hand off to story at `full send` for readiness, a confirmed merge, and [post-merge cleanup](../story/SKILL.md#clean-up-after-merge).  Leaving the merge to the user means `full stop`. |
 
 Narrower instructions win.  "Address feedback" means `fix PR`.
 "Babysit PR" means `finish PR`.  "Fix locally" or "don't push" stops after local
@@ -41,8 +41,8 @@ skip council unless requested, and make no merge-readiness claim.
 ## Run the selected workflow
 
 - For drafting, creation, or editing, read [publication](references/publication.md).  A published draft is visible to collaborators.  Keep previews and local drafts in chat unless publication is authorized.
-- For checks, watches, fixes, and limited requests, use [follow-up](references/follow-up.md).  A request to watch immediately ends permission to write, including after a wait.
-- For unrestricted finish or full send, enter [story on the existing PR](../story/SKILL.md#get-an-existing-pr-ready) once.  Story owns the autonomy level, any merge or queue action, and final handoff.  Never merge, enqueue, enable auto-merge, or delegate those actions from this skill.
+- For checks, watches, fixes, and limited requests, use [follow-up](references/follow-up.md).  A request to watch immediately ends permission to write, including after a wait.  Read-only checks and watches may flag suspected merged leftover worktrees without removing them.
+- For unrestricted finish or full send, enter [story on the existing PR](../story/SKILL.md#get-an-existing-pr-ready) once.  Story owns the autonomy level, any merge or queue action, [post-merge cleanup](../story/SKILL.md#clean-up-after-merge), and final handoff.  Route `cleanup worktrees` and `clean up worktrees` there too.  Never merge, enqueue, enable auto-merge, clean up worktrees, or delegate those actions from this skill.
 - When story calls this skill, follow its selected scope and model choices directly.  Publish as requested or run the [review and CI loop](references/follow-up.md#review-and-ci-loop) and return the result.  Never restart story.  The private initial review for `start story` stays with story.
 - [Accelerate](../accelerate/SKILL.md) can change how the remaining work runs.  Preserve the user's stopping point and review requirements.
 
