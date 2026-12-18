@@ -419,6 +419,29 @@ class ManageSkillsTests(unittest.TestCase):
             (self.local / "story/SKILL.md").symlink_to(self.root / "gone.md")
         self.check_held_skill_leaves_other_updates_running(broken_definition)
 
+    @unittest.skipIf(WINDOWS or os.geteuid() == 0, "POSIX permissions, which root ignores")
+    def test_unsearchable_source_link_beside_an_installed_link_holds_only_its_name(self):
+        # Python before 3.13 raises while checking the installed link for staleness.
+        package = self.skill(self.root / "package", "mine")
+        # Outside self.root, which audit snapshots before and after.
+        outside = tempfile.TemporaryDirectory(prefix="locked skills ")
+        self.addCleanup(outside.cleanup)
+        locked = Path(outside.name).resolve()
+        self.skill(locked, "mine")
+        self.local.mkdir(parents=True)
+        directory_link(self.local / "mine", locked / "mine")
+        self.merged.mkdir(parents=True)
+        directory_link(self.merged / "mine", package)
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o755)
+        self.manage("audit", success=False)
+        report = self.manage("setup", success=False)
+        self.assertIn("~/.agents/skills-local/mine", report)
+        self.assertEqual(os.readlink(self.merged / "mine"), str(package))
+        # Other skills still update, while the missing consumer roots wait.
+        self.assertTrue((self.merged / "council").samefile(self.shared / "council"))
+        self.assertFalse(os.path.lexists(self.claude))
+
     def test_held_skill_defers_creating_a_missing_consumer_root(self):
         self.merged.mkdir(parents=True)
         self.gemini.mkdir(parents=True)

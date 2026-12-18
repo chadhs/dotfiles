@@ -101,7 +101,8 @@ def stale_target(path):
     """An obsolete name can still point at a live draft or renamed skill."""
     if path.parent not in (MERGED, CLAUDE, AGY):
         return None
-    if any((source / path.name).is_dir() for source in (SHARED, LOCAL)):
+    # os.path, unlike pathlib before Python 3.13, reports an unsearchable source as missing.
+    if any(os.path.isdir(source / path.name) for source in (SHARED, LOCAL)):
         return None
     return managed_target(path)
 

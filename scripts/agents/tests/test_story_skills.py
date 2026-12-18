@@ -692,6 +692,32 @@ class StorySkillsTests(unittest.TestCase):
                 self.assertEqual(os.readlink(gemini), f"{merged}/")
 
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
+    def test_deploy_and_setup_accept_a_home_with_a_trailing_slash(self):
+        for installer in ("deploy", "setup"):
+            with self.subTest(installer=installer), tempfile.TemporaryDirectory() as tmp:
+                real = Path(tmp).resolve() / "home"
+                alias = real.parent / "home-alias"
+                real.mkdir()
+                alias.symlink_to(real)
+                home, checkout = f"{alias}/", alias / "dotfiles"
+                shared = checkout / "utils/agents/skills"
+                shutil.copytree(SKILLS, shared)
+                merged = alias / ".agents/skills"
+                merged.parent.mkdir()
+                # The whole-catalog link older installers wrote for this HOME.
+                merged.symlink_to(f"{home}/dotfiles/utils/agents/skills")
+                if installer == "deploy":
+                    # The second run must recognize the links the first one wrote.
+                    for _ in range(2):
+                        self.assertNotIn("custom skills", deploy_skills(home, checkout).stderr)
+                else:
+                    self.setup_skills(home, checkout)
+                self.assertFalse(merged.is_symlink())
+                for root in (merged, alias / ".claude/skills", alias / ".gemini/config/skills"):
+                    self.assertTrue((root / "story").samefile(shared / "story"))
+                self.assertIn("Setup: 0 changes", self.setup_skills(home, checkout))
+
+    @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_blocked_skill_keeps_legacy_consumer_roots(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp).resolve()

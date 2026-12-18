@@ -17,9 +17,9 @@ managed_skill_link() (
         [ -f "$destination/SKILL.md" ]
         exit $?
       fi ;;
-    "$HOME/dotfiles/utils/agents/skills"|"$physical_home/dotfiles/utils/agents/skills")
+    "$home/dotfiles/utils/agents/skills"|"$physical_home/dotfiles/utils/agents/skills")
       # Recover only same-name links left by moving the default checkout.
-      [ ! -e "$HOME/dotfiles" ] && [ ! -L "$HOME/dotfiles" ] || exit 1 ;;
+      [ ! -e "$home/dotfiles" ] && [ ! -L "$home/dotfiles" ] || exit 1 ;;
     "$dest")
       [ "${1%/*}" != "$dest" ] || exit 1
       [ -d "$destination" ] || [ "${1##*/}" = "${destination##*/}" ] || exit 1
@@ -57,12 +57,20 @@ read_root_link(){
     /*) ;;
     *) return 1 ;;
   esac
+  normalize_path "$root_target"
+  root_target="$normalized_path"
+}
+
+# Set normalized_path to $1 without repeated slashes, "." parts, or a
+# trailing slash, the way pathlib and os.path.abspath spell it.
+normalize_path(){
+  normalized_path="$1"
   while :; do
-    case "$root_target" in
-      *//*) root_target="${root_target%%//*}/${root_target#*//}" ;;
-      */./*) root_target="${root_target%%/./*}/${root_target#*/./}" ;;
-      */.) root_target="${root_target%/.}" ;;
-      ?*/) root_target="${root_target%/}" ;;
+    case "$normalized_path" in
+      *//*) normalized_path="${normalized_path%%//*}/${normalized_path#*//}" ;;
+      */./*) normalized_path="${normalized_path%%/./*}/${normalized_path#*/./}" ;;
+      */.) normalized_path="${normalized_path%/.}" ;;
+      ?*/) normalized_path="${normalized_path%/}" ;;
       *) break ;;
     esac
   done
@@ -75,11 +83,11 @@ legacy_root_link(){
   read_root_link "$1" || return 1
   case "$root_target" in
     "$physical_shared") return 0 ;;
-    "$HOME"/*)
-      [ "$physical_home/${root_target#"$HOME"/}" != "$physical_shared" ] || return 0 ;;
+    "$home"/*)
+      [ "$physical_home/${root_target#"$home"/}" != "$physical_shared" ] || return 0 ;;
   esac
   case "$root_target" in
-    "$HOME/dotfiles/utils/agents/skills"|"$physical_home/dotfiles/utils/agents/skills")
+    "$home/dotfiles/utils/agents/skills"|"$physical_home/dotfiles/utils/agents/skills")
       [ -d "$root_target" ] || return 1
       [ "$(CDPATH='' cd -P -- "$root_target" 2>/dev/null && pwd -P)" = "$physical_shared" ] ;;
     *) return 1 ;;
@@ -176,8 +184,8 @@ link_skills_from(){
 sync_skill_target(){
   target_dir="$1"
   parent="${target_dir%/*}"
-  while [ "$parent" != "$HOME" ]; do
-    case "$parent" in "$HOME/"*) ;; *) fail "skill directory outside HOME: $target_dir" ;; esac
+  while [ "$parent" != "$home" ]; do
+    case "$parent" in "$home/"*) ;; *) fail "skill directory outside HOME: $target_dir" ;; esac
     if [ -L "$parent" ] || { [ -e "$parent" ] && [ ! -d "$parent" ]; }; then
       warn "leaving custom skill parent in place: $parent"
       return 0
@@ -254,17 +262,21 @@ sync_skill_target(){
 # Local names override shared names. Syncs ~/.claude/skills and
 # ~/.gemini/config/skills (Antigravity / T3 Antigravity threads) from the merge dir.
 link_agent_skills(){
-  physical_home=$(CDPATH='' cd -- "$HOME" && pwd -P)
+  # Spell HOME like setup's Path.home(), so links written under a HOME with a
+  # trailing slash still match on the next run.
+  normalize_path "$HOME"
+  home="$normalized_path"
+  physical_home=$(CDPATH='' cd -- "$home" && pwd -P)
   shared="${DOTFILES_ROOT}/utils/agents/skills"
   physical_shared="$shared"
   if [ -d "$shared" ]; then
     physical_shared=$(CDPATH='' cd -- "$shared" && pwd -P)
   fi
-  local_dir="$HOME/.agents/skills-local"
-  dest="$HOME/.agents/skills"
+  local_dir="$home/.agents/skills-local"
+  dest="$home/.agents/skills"
 
-  if [ -L "$HOME/.agents" ] || { [ -e "$HOME/.agents" ] && [ ! -d "$HOME/.agents" ]; }; then
-    warn "leaving agent skills unchanged: $HOME/.agents is a custom link or file. Skipping skill links."
+  if [ -L "$home/.agents" ] || { [ -e "$home/.agents" ] && [ ! -d "$home/.agents" ]; }; then
+    warn "leaving agent skills unchanged: $home/.agents is a custom link or file. Skipping skill links."
     return 0
   fi
   if { [ -e "$local_dir" ] || [ -L "$local_dir" ]; } && [ ! -d "$local_dir" ]; then
@@ -327,6 +339,6 @@ link_agent_skills(){
     rm -f "$entry"
   done
 
-  sync_skill_target "$HOME/.claude/skills"
-  sync_skill_target "$HOME/.gemini/config/skills"
+  sync_skill_target "$home/.claude/skills"
+  sync_skill_target "$home/.gemini/config/skills"
 }
