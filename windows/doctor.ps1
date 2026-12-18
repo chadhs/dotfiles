@@ -17,14 +17,23 @@ if ($PSCmdlet.ParameterSetName -eq 'Skills') {
     $audit = Join-Path $PSScriptRoot '../utils/agents/skills/manage-skills/scripts/manage.py'
     $arguments = @('-IB', '-X', 'utf8', $audit, 'audit')
     if ($Details) { $arguments += '--details' }
-    $python = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $python) {
-        $python = Get-Command py -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $python) { throw 'The skill audit requires Python 3 on PATH (python or py).' }
-        $arguments = @('-3') + $arguments
+    foreach ($name in 'python', 'py') {
+        $launcherArgs = @()
+        if ($name -eq 'py') { $launcherArgs = @('-3') }
+        # An inactive Store alias can hide a working interpreter later on PATH.
+        foreach ($python in (Get-Command $name -All -CommandType Application -ErrorAction SilentlyContinue)) {
+            try {
+                & $python.Source @launcherArgs -IB -c 'import sys; sys.exit(sys.version_info < (3, 9))' *> $null
+                if ($LASTEXITCODE -ne 0) { continue }
+            } catch {
+                continue
+            }
+            # A nonzero audit result is a finding, not a reason to try another launcher.
+            & $python.Source @launcherArgs @arguments
+            exit $LASTEXITCODE
+        }
     }
-    & $python.Source @arguments
-    exit $LASTEXITCODE
+    throw 'The skill audit requires Python 3.9 or newer on PATH (python or py -3).'
 }
 
 . "$PSScriptRoot/common.ps1"

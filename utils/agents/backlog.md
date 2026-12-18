@@ -46,6 +46,8 @@ doesn't grant permission to start or merge.
 
 ## Workflow verification
 
+- [x] Verify native macOS and Windows skill setup and audit in [CI on PR #25](https://github.com/chadhs/dotfiles/actions/runs/50224980171), including Windows junctions, repeat setup, and the PowerShell read-only check.
+
 - [x] Complete the writing compatibility review using `chadstovern.com` at `9be601d`.  A new post and light edits preserved the blog's voice, humor, and Org syntax.  After [giving repository writing guidance priority](skills/communication-style/SKILL.md#repository-writing-guidance), a fresh session kept single spaces in the Markup Preview draft and two spaces in the explanation to the user.
 - [x] Verify [worktree placement](skills/story/SKILL.md#prepare-the-checkout).  A disposable Git test placed a new story and a stack started from its linked checkout under `<primary-parent>/worktrees/<label>/<repo>`.  The stack retained its unpublished base commit.  T3 0.1.16 uses `~/.t3/worktrees/<project>/<branch-slug>-<hash>` on this machine, including an existing stacked pair.  Use `existing_worktree` to attach a prepared story checkout when launching a requested thread.
 - [x] Check subscription detection and dry-run optional Opus, explicit rosters, unavailable effort, and review failures.
@@ -65,7 +67,3 @@ everyday work, stories, and review fixes.
 - Prefer functional approaches where they fit the project.
 - Include small, related fixes when they're safe to verify.  Keep broader cleanup separate.
 - Ask about new dependencies during planning.  Add required ones during implementation.  At either full level, decide independently and explain the choice at handoff.
-
-## Other follow-ups
-
-- [ ] Check native macOS and Windows CI results after publication, including opt-in skill setup, directory junctions, and repeat runs.

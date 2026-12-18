@@ -35,6 +35,16 @@ model choices never start configuration.
 2. Respect valid machine settings.  A missing preference file uses shared council defaults or automatic acceleration choices.  Neither requires a prompt or a saved copy.  If a required choice has no usable default, ask only for that decision.  For an explicit selection, follow the [configuration procedure](references/configuration.md) for that change only and rerun the read-only audit.  Never replace invalid preferences without an explicit selection.
 3. Report changes and unresolved findings from the final audit.  A healthy repeat run needs zero changes and zero prompts.  If another tool owns a conflict or the source checkout is outdated, explain the specific next step.  Never delete foreign entries or update the checkout as part of setup.
 
+Setup treats an extra absolute link directly to a live managed skill as a
+retired name.  It preserves handmade relative links and reports conflicts.
+Check `audit --details` before setup if you use aliases.  Keep local overrides
+in `~/.agents/skills-local/`.
+
+Keep local definitions independent of installed links.  For symlinked skill
+sources, `deploy.sh` uses Python 3.9+ to check for loops before changing
+any skill links.  If that check fails, deployment leaves the installation
+in place and warns.  Run `audit skills` to identify the affected source.
+
 ## Report the evidence
 
 - Lead with problems or a clean result.  A nonzero exit can mean findings.  Read the report before diagnosing a tool failure.  If the helper is unavailable, inspect the [documented search paths](../../README.md#who-loads-what) read-only and state the limits.

@@ -52,8 +52,8 @@ def probe(cmd, env, cwd=None, *, ok=(0,)):
     return result
 
 
-def git(env, *args):
-    return os.fsdecode(probe(["git", *args], env).stdout).rstrip("\r\n")
+def git(env, *args, cwd=None):
+    return os.fsdecode(probe(["git", *args], env, cwd).stdout).rstrip("\r\n")
 
 
 def checkout(env, requested):
@@ -65,13 +65,13 @@ def checkout(env, requested):
         require(ssh_options(env, root) == ssh_options(env, primary),
                 "The worktree and primary checkout select different Git SSH settings.")
     if requested is None:
-        return root, primary
+        return root, primary, primary
     require(requested, "An explicit credential directory cannot be empty.")
     directory = Path(requested).expanduser().resolve(strict=True)
     require(directory in (primary, *primary.parents)
             and any((directory / name).is_file() for name in (".envrc", ".env")),
             "Select an existing credential directory at or above the primary checkout.")
-    return root, directory
+    return root, primary, directory
 
 
 def remote_target(url):
@@ -84,6 +84,30 @@ def remote_target(url):
     require(all(part not in (".", "..") for part in repo.split("/")), "Invalid repository.")
     require(not (url.startswith("https:") and port), "Cannot infer SSH from a custom HTTPS port.")
     return host or alias, port, repo
+
+
+def checkout_remote(env, remote, host, *, root=None, primary=None):
+    # Ask Git for both effective destinations, including pushurl and pushInsteadOf.
+    # Parsing each entire --all result as one URL rejects multiple destinations.
+    def urls(directory):
+        return (git(env, "remote", "get-url", "--all", remote, cwd=directory),
+                git(env, "remote", "get-url", "--push", "--all", remote, cwd=directory))
+
+    fetch, push = urls(root)
+    if root != primary:
+        require((fetch, push) == urls(primary),
+                "The worktree and primary checkout select different Git remote URLs.")
+    fetch_alias, fetch_port, repo = remote_target(fetch)
+    push_alias, push_port, push_repo = remote_target(push)
+    require(repo.lower() == push_repo.lower(), "Fetch and push repositories differ.")
+    if fetch.startswith("https://"):
+        require(fetch_alias.lower() == host, "Unexpected HTTPS fetch host.")
+    else:
+        require(not push.startswith("https://") and (fetch_alias, fetch_port) == (push_alias, push_port),
+                "Fetch and push must use the same SSH alias and port.")
+    if push.startswith("https://"):
+        require(push_alias.lower() == host, "Unexpected HTTPS push host.")
+    return push_alias, push_port, repo
 
 
 def ssh_options(env, cwd=None):
@@ -190,6 +214,43 @@ RESOLVE = """mutation($id:ID!) {
 }"""
 
 
+def require_reviewed_merge(options):
+    # Consume value flags explicitly, so a subject or body cannot stand in for the pin.
+    pins = []
+    args = iter(options)
+    for arg in args:
+        if arg in ("--squash", "--merge", "--rebase"):
+            continue
+        flag, equals, value = arg.partition("=")
+        require(flag in ("--match-head-commit", "--subject", "--body", "--body-file",
+                         "--author-email", "-t", "-b", "-F"),
+                "Only normal merge strategies, commit metadata, and a reviewed head are supported.")
+        if not equals:
+            value = next(args, None)
+            require(value is not None and not value.startswith("--"), "Missing merge option value.")
+        if flag == "--match-head-commit":
+            pins.append(value)
+    require(len(pins) == 1 and re.fullmatch(r"(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})", pins[0]),
+            "Supply exactly one --match-head-commit with the full reviewed commit SHA.")
+
+
+# Branch changes belong to Git or guarded pr merge.  Keep REST status reads.
+BRANCH_CHANGES = re.compile(
+    r"pulls/[0-9]+/(?:merge|update-branch)|merges|merge-upstream|git/refs(?:/.*)?|"
+    r"contents(?:/.*)?|branches/.+/rename", re.I)
+
+
+def require_status_read(options):
+    for index, arg in enumerate(options):
+        flag, equals, value = arg.partition("=")
+        if flag in ("--method", "-X"):
+            if not equals:
+                value = options[index + 1] if index + 1 < len(options) else ""
+            require(value.upper() == "GET", "Use Git or pr merge for authorized branch changes.")
+        require(flag not in ("--input", "--field", "--raw-field", "-F", "-f"),
+                "Merge and ref status checks must be read-only.")
+
+
 def bind_command(args, host, repo):
     require(len(args) >= 2, "Provide a repository command after --.")
     group, action, *options = args
@@ -215,10 +276,15 @@ def bind_command(args, host, repo):
                 and re.fullmatch(r"[\w./-]+", action, re.ASCII)
                 and not any(p in ("", ".", "..") for p in action.split("/")),
                 "Use a repository-relative REST endpoint under repos/{owner}/{repo}.")
+        endpoint = action[len("repos/" + repo + "/"):]
+        if BRANCH_CHANGES.fullmatch(endpoint):
+            require_status_read(options)
         return ["api", action, "--hostname", host, *options]
     require(action in ACTIONS.get(group, "").split(), "Unsupported GitHub operation.")
     if group in ("pr", "issue") and action not in ("list", "create"):
         require(options and re.fullmatch("[0-9]+", options[0]), "Give the numeric PR or issue first.")
+    if (group, action) == ("pr", "merge"):
+        require_reviewed_merge(options[1:])
     if (group, action) == ("pr", "create"):
         require(all(flag in options and options.index(flag) + 1 < len(options)
                     and not options[options.index(flag) + 1].startswith("-")
@@ -252,9 +318,8 @@ def main(argv):
     require(re.fullmatch(r"[a-z0-9][a-z0-9.-]*\.[a-z0-9-]+", host)
             and re.fullmatch(r"[\w.][\w./-]*", args.remote), "Invalid hostname or remote.")
     env = clean_environment(os.environ)
-    root, directory = checkout(env, args.env_dir)
-    remote = git(env, "remote", "get-url", "--all", args.remote)
-    alias, port, repo = remote_target(remote)
+    root, primary, directory = checkout(env, args.env_dir)
+    alias, port, repo = checkout_remote(env, args.remote, host, root=root, primary=primary)
     operation = args.command[1:]
     command = None if operation == ["check"] else bind_command(operation, host, repo)
     expected = ssh_login(env, alias, port, host)

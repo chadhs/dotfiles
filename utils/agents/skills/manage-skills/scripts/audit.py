@@ -16,7 +16,10 @@ except ImportError:
     yaml = None
 
 HOME = Path.home()
+PHYSICAL_HOME = HOME.resolve()
+DEFAULT_SKILL_ROOTS = {home / "dotfiles/utils/agents/skills" for home in (HOME, PHYSICAL_HOME)}
 SHARED = Path(__file__).resolve().parents[2]
+DRAFTS = SHARED.parent / "drafts"
 LOCAL = HOME / ".agents/skills-local"
 MERGED = HOME / ".agents/skills"
 CLAUDE = HOME / ".claude/skills"
@@ -40,6 +43,66 @@ def is_link(path):
             stat.IO_REPARSE_TAG_SYMLINK, stat.IO_REPARSE_TAG_MOUNT_POINT)
     except OSError:
         return False
+
+
+def link_target(path, *, absolute_only=False):
+    """Read one hop so a foreign link through another directory stays foreign."""
+    if not is_link(path):
+        return None
+    value = os.readlink(path)
+    if os.name == "nt":
+        value = value.removeprefix("\\\\?\\")
+    if absolute_only and (not Path(value).is_absolute() or ".." in Path(value).parts):
+        return None
+    dest = Path(os.path.abspath(path.parent / value))
+    if not absolute_only:
+        return dest
+    # Deploy uses the logical HOME, including for checkouts in other folders.
+    # Only normalize our sources.  Never resolve an individual skill link.
+    if HOME != PHYSICAL_HOME and dest.is_relative_to(HOME):
+        physical = PHYSICAL_HOME / dest.relative_to(HOME)
+        if physical == SHARED or physical.parent in (SHARED, DRAFTS):
+            return physical
+    # A symlink at ~/dotfiles can name this checkout too.  Handle both
+    # legacy whole-directory links and current per-skill links.
+    root = dest if dest in DEFAULT_SKILL_ROOTS else dest.parent
+    if root in DEFAULT_SKILL_ROOTS and root != SHARED and root.is_dir() and root.resolve() == SHARED:
+        return SHARED / dest.relative_to(root)
+    return dest
+
+
+def valid_skill_name(name):
+    return len(name) <= 64 and re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name) is not None
+
+
+def managed_target(path):
+    """Limit repairs to direct skill sources and their managed mirrors."""
+    # Both installers create absolute links.  Leave relative aliases to their owner.
+    dest = link_target(path, absolute_only=True)
+    if dest is None or not valid_skill_name(dest.name) or not valid_skill_name(path.name):
+        return None
+    if not dest.is_dir() and dest.name != path.name:
+        return None
+    if dest.parent in DEFAULT_SKILL_ROOTS and not os.path.lexists(HOME / "dotfiles"):
+        return dest
+    if dest.parent in (SHARED, LOCAL, DRAFTS):
+        if os.path.lexists(dest) and not (dest / "SKILL.md").is_file():
+            return None
+        return dest
+    if path.parent in (CLAUDE, AGY) and dest.parent == MERGED:
+        # Keep mirrors of live app-managed directories and third-party links.
+        if not os.path.lexists(dest) or managed_target(dest) is not None:
+            return dest
+    return None
+
+
+def stale_target(path):
+    """An obsolete name can still point at a live draft or renamed skill."""
+    if path.parent not in (MERGED, CLAUDE, AGY):
+        return None
+    if any((source / path.name).is_dir() for source in (SHARED, LOCAL)):
+        return None
+    return managed_target(path)
 
 
 def setting(key, default):
@@ -94,7 +157,7 @@ def inspect(folder, bundled=False):
         name, purpose = fields.get("name"), fields.get("description")
         if not isinstance(name, str) or not name.strip():
             raise ValueError("invalid frontmatter or missing name")
-        if not bundled and (len(name) > 64 or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name)):
+        if not bundled and not valid_skill_name(name):
             raise ValueError("invalid skill name")
         if not bundled and name != folder.name:
             raise ValueError("declared name differs from directory")
@@ -128,24 +191,18 @@ def entries(root, problems):
             problems.add(f"Broken link {display(child)} -> {os.readlink(child)}.  Check the source before relinking.")
 
 
-def scan(root, problems, depth=0):
+def scan(root, problems, synced, depth=0):
     for folder in entries(root, problems):
-        if folder in (CLAUDE / "synced", CLAUDE_HOME / "skills/synced"):
+        # Claude may share a physical root with the merged and Antigravity catalogs.
+        if synced and root not in (SHARED, LOCAL) and folder.resolve() in synced:
             continue
-        # A removed skill can still resolve if its directory moved into drafts.
-        # Match deploy.sh's ownership rules without pruning anything.
         linked = is_link(folder)
-        if root in (MERGED, CLAUDE, AGY) and linked:
-            owners = (SHARED.parents[2], LOCAL) if root == MERGED else (SHARED.parents[2], LOCAL, MERGED)
-            # Normalize relative links and the extended path prefix on junctions.
-            target = folder.resolve()
-            sources = (SHARED, LOCAL) if root == MERGED else (MERGED,)
-            if (any(owner in target.parents for owner in owners)
-                    and not any((source / folder.name).is_dir() for source in sources)):
-                problems.add(f"Stale link {display(folder)} -> {display(target)}.  Check the managed link plan.")
+        if linked and (target := stale_target(folder)) is not None:
+            problems.add(f"Stale link {display(folder)} -> {display(target)}.  Check the managed link plan.")
+            continue
         if (depth < 5 and root not in (LOCAL, SHARED) and not linked
                 and not os.path.lexists(folder / "SKILL.md") and any(entries(folder, problems))):
-            yield from scan(folder, problems, depth + 1)
+            yield from scan(folder, problems, synced, depth + 1)
         else:
             yield inspect(folder)
 
@@ -242,9 +299,11 @@ def audit(details):
     # Key by the resolved SKILL.md so finding one definition through multiple
     # paths or whole-directory symlinks doesn't create false conflicts.
     catalogs = {}
+    synced = {path.resolve() for path in (CLAUDE / "synced", CLAUDE_HOME / "skills/synced")
+              if path.is_dir()}
     for root in paths:
         by_name = defaultdict(set)
-        for skill in scan(root, problems):
+        for skill in scan(root, problems, synced):
             by_name[skill.name].add(skill)
             if skill.error:
                 problems.add(f"{display(skill.path)}: {skill.error}.  Check the skill definition.")
