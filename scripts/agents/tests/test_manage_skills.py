@@ -248,6 +248,17 @@ class ManageSkillsTests(unittest.TestCase):
         retired.rmdir()
         self.manage("setup", success=False, unchanged=True)
 
+    @unittest.skipIf(WINDOWS, "the manager creates directory junctions on Windows")
+    def test_setup_preserves_handmade_relative_aliases(self):
+        for root in self.targets:
+            root.mkdir(parents=True)
+        self.manage("setup")
+        for root in self.targets:
+            (root / "personal").symlink_to(os.path.relpath(self.shared / "story", root))
+        # The name mismatch is a diagnostic, not authorization to remove the link.
+        result = self.manage("setup", success=False, unchanged=True)
+        self.assertIn("declared name differs", result)
+
     def assert_custom_root_preserved(self, target):
         foreign = self.root / "foreign skills"
         self.skill(foreign, "third-party")
@@ -263,7 +274,13 @@ class ManageSkillsTests(unittest.TestCase):
     def test_custom_merge_root_is_never_replaced_or_written_through(self):
         self.assert_custom_root_preserved(self.merged)
 
-    def test_repair_dangling_links_to_a_relocated_default_checkout(self):
+    @unittest.skipIf(WINDOWS, "relative POSIX directory links")
+    def test_relative_merge_root_is_preserved_before_planning_any_writes(self):
+        self.merged.parent.mkdir()
+        self.merged.symlink_to(os.path.relpath(self.shared, self.merged.parent))
+        self.manage("setup", success=False, unchanged=True)
+
+    def check_relocated_checkout(self):
         original = self.home / "dotfiles" / SHARED / "story"
         original.mkdir(parents=True)
         for root in self.targets:
@@ -273,6 +290,16 @@ class ManageSkillsTests(unittest.TestCase):
         self.manage("setup")
         self.assert_installed(self.shared / "story")
         self.manage("setup", unchanged=True)
+
+    def test_repair_dangling_links_to_a_relocated_default_checkout(self):
+        self.check_relocated_checkout()
+
+    @unittest.skipIf(WINDOWS, "POSIX home alias")
+    def test_repair_physical_links_after_moving_checkout_under_a_home_alias(self):
+        alias = self.root / "home-alias"
+        alias.symlink_to(self.home)
+        self.env["HOME"] = str(alias)
+        self.check_relocated_checkout()
 
     def test_custom_agents_parent_is_reported_without_any_writes(self):
         parent = self.merged.parent

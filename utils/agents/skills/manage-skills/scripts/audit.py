@@ -16,6 +16,7 @@ except ImportError:
     yaml = None
 
 HOME = Path.home()
+DEFAULT_SKILL_ROOTS = {home / "dotfiles/utils/agents/skills" for home in (HOME, HOME.resolve())}
 SHARED = Path(__file__).resolve().parents[2]
 DRAFTS = SHARED.parent / "drafts"
 LOCAL = HOME / ".agents/skills-local"
@@ -43,13 +44,15 @@ def is_link(path):
         return False
 
 
-def link_target(path):
+def link_target(path, *, absolute_only=False):
     """Read one hop so a foreign link through another directory stays foreign."""
     if not is_link(path):
         return None
     value = os.readlink(path)
     if os.name == "nt":
         value = value.removeprefix("\\\\?\\")
+    if absolute_only and (not Path(value).is_absolute() or ".." in Path(value).parts):
+        return None
     return Path(os.path.abspath(path.parent / value))
 
 
@@ -59,17 +62,13 @@ def valid_skill_name(name):
 
 def managed_target(path):
     """Limit repairs to direct skill sources and their managed mirrors."""
-    dest = link_target(path)
+    # Both installers create absolute links.  Leave relative aliases to their owner.
+    dest = link_target(path, absolute_only=True)
     if dest is None or not valid_skill_name(dest.name) or not valid_skill_name(path.name):
         return None
-    # A lexical ".." can cross a symlink or hide a missing component.
-    # Require a real match for live targets and a canonical name for missing ones.
-    if dest.is_dir():
-        if not path.is_dir() or not path.samefile(dest):
-            return None
-    elif dest.name != path.name or ".." in Path(os.readlink(path)).parts:
+    if not dest.is_dir() and dest.name != path.name:
         return None
-    if dest.parent == HOME / "dotfiles/utils/agents/skills" and not os.path.lexists(HOME / "dotfiles"):
+    if dest.parent in DEFAULT_SKILL_ROOTS and not os.path.lexists(HOME / "dotfiles"):
         return dest
     if dest.parent in (SHARED, LOCAL, DRAFTS):
         if os.path.lexists(dest) and not (dest / "SKILL.md").is_file():

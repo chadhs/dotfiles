@@ -35,9 +35,10 @@ model choices never start configuration.
 2. Respect valid machine settings.  A missing preference file uses shared council defaults or automatic acceleration choices.  Neither requires a prompt or a saved copy.  If a required choice has no usable default, ask only for that decision.  For an explicit selection, follow the [configuration procedure](references/configuration.md) for that change only and rerun the read-only audit.  Never replace invalid preferences without an explicit selection.
 3. Report changes and unresolved findings from the final audit.  A healthy repeat run needs zero changes and zero prompts.  If another tool owns a conflict or the source checkout is outdated, explain the specific next step.  Never delete foreign entries or update the checkout as part of setup.
 
-Setup treats an extra name pointing directly to a live managed skill as a
-retired name.  Check the `audit --details` preview before setup if you use
-handmade aliases.  Keep intentional local overrides in `~/.agents/skills-local/`.
+Setup treats an extra absolute link directly to a live managed skill as a
+retired name.  It preserves handmade relative links and reports conflicts.
+Check `audit --details` before setup if you use aliases.  Keep local overrides
+in `~/.agents/skills-local/`.
 
 ## Report the evidence
 

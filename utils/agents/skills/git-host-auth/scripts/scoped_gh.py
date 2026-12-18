@@ -234,8 +234,13 @@ def require_reviewed_merge(options):
             "Supply exactly one --match-head-commit with the full reviewed commit SHA.")
 
 
+# Branch changes belong to Git or guarded pr merge.  Keep REST status reads.
+BRANCH_CHANGES = re.compile(
+    r"pulls/[0-9]+/(?:merge|update-branch)|merges|merge-upstream|git/refs(?:/.*)?|"
+    r"contents(?:/.*)?|branches/.+/rename", re.I)
+
+
 def require_status_read(options):
-    # Keep REST status reads, but require Git or guarded pr merge for changes.
     for index, arg in enumerate(options):
         flag, equals, value = arg.partition("=")
         if flag in ("--method", "-X"):
@@ -272,7 +277,7 @@ def bind_command(args, host, repo):
                 and not any(p in ("", ".", "..") for p in action.split("/")),
                 "Use a repository-relative REST endpoint under repos/{owner}/{repo}.")
         endpoint = action[len("repos/" + repo + "/"):]
-        if re.fullmatch(r"pulls/[0-9]+/merge|merges|git/refs(?:/.*)?", endpoint, re.I):
+        if BRANCH_CHANGES.fullmatch(endpoint):
             require_status_read(options)
         return ["api", action, "--hostname", host, *options]
     require(action in ACTIONS.get(group, "").split(), "Unsupported GitHub operation.")

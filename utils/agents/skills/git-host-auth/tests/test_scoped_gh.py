@@ -95,8 +95,11 @@ class ScopeTests(unittest.TestCase):
                 scoped.bind_command(endpoint + flags, "github.com", "one/two")
 
     def test_rest_cannot_merge_or_move_branch_refs(self):
-        for endpoint, method in (("merges", "POST"), ("git/refs", "POST"),
-                                 ("git/refs/heads/fix", "PATCH"), ("git/refs/heads/topic", "DELETE")):
+        for endpoint, method in (
+            ("merges", "POST"), ("merge-upstream", "POST"), ("pulls/42/update-branch", "PUT"),
+            ("git/refs", "POST"), ("git/refs/heads/fix", "PATCH"), ("git/refs/heads/topic", "DELETE"),
+            ("contents/README.md", "PUT"), ("branches/main/rename", "POST"),
+        ):
             args = ["api", "repos/{owner}/{repo}/" + endpoint]
             with self.subTest(endpoint=endpoint, method=method):
                 self.assertEqual(scoped.bind_command(args, "github.com", "one/two")[1],

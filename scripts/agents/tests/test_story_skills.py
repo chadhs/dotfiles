@@ -127,20 +127,28 @@ class StorySkillsTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_deploy_relinks_a_moved_default_checkout(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            home = Path(tmp).resolve()
-            relative = Path("utils/agents/skills/story")
-            original, moved = home / "dotfiles", home / "relocated checkout"
-            (original / relative).mkdir(parents=True)
-            (original / relative / "SKILL.md").touch()
-            roots = (home / ".agents/skills", home / ".claude/skills", home / ".gemini/config/skills")
-            for root in roots:
-                root.mkdir(parents=True)
-            deploy_skills(home)
-            original.rename(moved)
-            deploy_skills(home, moved)
-            for root in roots:
-                self.assertTrue((root / "story").samefile(moved / relative))
+        for use_alias in (False, True):
+            with self.subTest(use_alias=use_alias), tempfile.TemporaryDirectory() as tmp:
+                self.check_relocated_checkout(Path(tmp).resolve(), use_alias)
+
+    def check_relocated_checkout(self, tmp, use_alias):
+        home = tmp / "home"
+        relative = Path("utils/agents/skills/story")
+        original, moved = home / "dotfiles", home / "relocated checkout"
+        (original / relative).mkdir(parents=True)
+        (original / relative / "SKILL.md").touch()
+        roots = (home / ".agents/skills", home / ".claude/skills", home / ".gemini/config/skills")
+        for root in roots:
+            root.mkdir(parents=True)
+        deploy_skills(home)
+        original.rename(moved)
+        if use_alias:
+            alias = tmp / "home-alias"
+            alias.symlink_to(home)
+            home = alias
+        deploy_skills(home, moved)
+        for root in roots:
+            self.assertTrue((root / "story").samefile(moved / relative))
 
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_migration(self):

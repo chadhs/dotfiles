@@ -66,7 +66,7 @@ class Change:
 
     def apply(self):
         check_parents(self.path)
-        if link_target(self.path) != self.previous or (
+        if link_target(self.path, absolute_only=True) != self.previous or (
             self.previous is None and os.path.lexists(self.path)
         ):
             raise OSError("Destination changed during setup.  Run the audit again.")
@@ -141,11 +141,11 @@ def plan():
             if previous is not None:
                 changes.append(Change("remove", path, previous=previous))
 
-    previous = link_target(MERGED)
+    previous = link_target(MERGED, absolute_only=True)
     empty = not os.path.lexists(MERGED) or previous == SHARED
     if empty:
         changes.append(Change("mkdir", MERGED, previous=previous))
-    elif previous or not MERGED.is_dir():
+    elif is_link(MERGED) or not MERGED.is_dir():
         return [], {f"{display(MERGED)}: custom merge directory preserved."}
     populate(MERGED, sources, empty=empty)
 
@@ -157,12 +157,12 @@ def plan():
         except OSError as exc:
             problems.add(str(exc))
             continue
-        previous = link_target(root)
+        previous = link_target(root, absolute_only=True)
         if previous == MERGED:
             continue
         if previous == SHARED or not os.path.lexists(root):
             changes.append(Change("link", root, MERGED, previous))
-        elif previous or not root.is_dir():
+        elif is_link(root) or not root.is_dir():
             problems.add(f"{display(root)}: custom skill directory preserved.")
         else:
             populate(root, mirrors)

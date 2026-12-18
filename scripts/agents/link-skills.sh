@@ -17,7 +17,7 @@ managed_skill_link() (
         [ -f "$destination/SKILL.md" ]
         exit $?
       fi ;;
-    "$HOME/dotfiles/utils/agents/skills")
+    "$HOME/dotfiles/utils/agents/skills"|"$physical_home/dotfiles/utils/agents/skills")
       # Recover only same-name links left by moving the default checkout.
       [ ! -e "$HOME/dotfiles" ] && [ ! -L "$HOME/dotfiles" ] || exit 1 ;;
     "$dest")
@@ -126,6 +126,7 @@ sync_skill_target(){
 # Local names override shared names. Syncs ~/.claude/skills and
 # ~/.gemini/config/skills (Antigravity / T3 Antigravity threads) from the merge dir.
 link_agent_skills(){
+  physical_home=$(CDPATH='' cd -- "$HOME" && pwd -P)
   shared="${DOTFILES_ROOT}/utils/agents/skills"
   local_dir="$HOME/.agents/skills-local"
   dest="$HOME/.agents/skills"
