@@ -18,12 +18,14 @@ RETIRED = ("start-story", "finish-story", "address-feedback", "babysit-pr",
 REPLACEMENTS = ("story", "pull-requests", "accelerate", "manage-skills")
 
 
-def deploy_skills(home):
+def deploy_skills(home, checkout=None):
     # Source the same functions as deploy.sh without running the installer.
     subprocess.run(
-        ["sh", "-eu", "-c", '. "$1"\nlink_agent_skills', "sh", ROOT / "scripts/agents/link-skills.sh"],
+        ["sh", "-eu", "-c", 'fail(){ echo "$1" >&2; exit 1; }\nwarn(){ echo "$1" >&2; }\n'
+         '. "$1"\nlink_agent_skills', "sh", ROOT / "scripts/agents/link-skills.sh"],
         cwd=home, check=True, timeout=15,
-        env={"HOME": str(home), "DOTFILES_ROOT": str(home / "dotfiles"), "PATH": os.defpath},
+        env={"HOME": str(home), "DOTFILES_ROOT": str(checkout or home / "dotfiles"), "PATH": os.defpath},
+        capture_output=True,
     )
 
 
@@ -76,15 +78,69 @@ class StorySkillsTests(unittest.TestCase):
             for root in roots:
                 root.mkdir(parents=True)
                 for name, dest in (("foreign", other), ("notes.txt", shared / "notes.txt"),
+                                   ("Notes", shared / "Notes"),
                                    ("my-link", shared / "unknown"), ("old", shared / "current"),
                                    ("retired", retired), ("gone", shared / "gone")):
                     (root / name).symlink_to(dest)
             deploy_skills(home)
             for root in roots:
-                for name in ("foreign", "notes.txt", "my-link"):
+                for name in ("foreign", "notes.txt", "Notes", "my-link"):
                     self.assertTrue((root / name).is_symlink(), root / name)
                 for name in ("old", "retired", "gone"):
                     self.assertFalse(os.path.lexists(root / name), root / name)
+
+    @unittest.skipIf(os.name == "nt", "POSIX deployment only")
+    def test_deploy_fails_before_creating_siblings_of_a_blocked_merge_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            parent = home / ".agents"
+            parent.mkdir()
+            (parent / "skills").write_text("local file", encoding="utf-8")
+            with self.assertRaises(subprocess.CalledProcessError):
+                deploy_skills(home)
+            self.assertFalse(os.path.lexists(parent / "skills-local"))
+            self.assertEqual((parent / "skills").read_text(encoding="utf-8"), "local file")
+
+    @unittest.skipIf(os.name == "nt", "POSIX deployment only")
+    def test_deploy_does_not_follow_custom_profile_parents(self):
+        for name in (".agents", ".claude", ".gemini", ".gemini/config"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp).resolve()
+                shared = home / "dotfiles/utils/agents/skills"
+                (shared / "demo").mkdir(parents=True)
+                (shared / "demo/SKILL.md").touch()
+                foreign = home / "custom"
+                skills = foreign / ("config/skills" if name == ".gemini" else "skills")
+                skills.mkdir(parents=True)
+                (skills / "retired").symlink_to(shared / "retired")
+                parent = home / name
+                parent.parent.mkdir(parents=True, exist_ok=True)
+                parent.symlink_to(foreign)
+                if name == ".agents":
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        deploy_skills(home)
+                else:
+                    deploy_skills(home)
+                self.assertTrue(parent.is_symlink())
+                self.assertTrue((skills / "retired").is_symlink())
+                self.assertFalse(os.path.lexists(skills / "demo"))
+
+    @unittest.skipIf(os.name == "nt", "POSIX deployment only")
+    def test_deploy_relinks_a_moved_default_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+            relative = Path("utils/agents/skills/story")
+            original, moved = home / "dotfiles", home / "relocated checkout"
+            (original / relative).mkdir(parents=True)
+            (original / relative / "SKILL.md").touch()
+            roots = (home / ".agents/skills", home / ".claude/skills", home / ".gemini/config/skills")
+            for root in roots:
+                root.mkdir(parents=True)
+            deploy_skills(home)
+            original.rename(moved)
+            deploy_skills(home, moved)
+            for root in roots:
+                self.assertTrue((root / "story").samefile(moved / relative))
 
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_migration(self):

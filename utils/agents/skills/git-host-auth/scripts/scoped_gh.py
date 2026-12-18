@@ -234,16 +234,16 @@ def require_reviewed_merge(options):
             "Supply exactly one --match-head-commit with the full reviewed commit SHA.")
 
 
-def require_merge_status_read(options):
-    # GET checks whether the PR was merged.  Route writes through guarded pr merge.
+def require_status_read(options):
+    # Keep REST status reads, but require Git or guarded pr merge for changes.
     for index, arg in enumerate(options):
         flag, equals, value = arg.partition("=")
         if flag in ("--method", "-X"):
             if not equals:
                 value = options[index + 1] if index + 1 < len(options) else ""
-            require(value.upper() == "GET", "Use pr merge for an authorized merge.")
+            require(value.upper() == "GET", "Use Git or pr merge for authorized branch changes.")
         require(flag not in ("--input", "--field", "--raw-field", "-F", "-f"),
-                "Merge status checks must be read-only.")
+                "Merge and ref status checks must be read-only.")
 
 
 def bind_command(args, host, repo):
@@ -271,8 +271,9 @@ def bind_command(args, host, repo):
                 and re.fullmatch(r"[\w./-]+", action, re.ASCII)
                 and not any(p in ("", ".", "..") for p in action.split("/")),
                 "Use a repository-relative REST endpoint under repos/{owner}/{repo}.")
-        if re.search(r"/pulls/[0-9]+/merge$", action, re.I):
-            require_merge_status_read(options)
+        endpoint = action[len("repos/" + repo + "/"):]
+        if re.fullmatch(r"pulls/[0-9]+/merge|merges|git/refs(?:/.*)?", endpoint, re.I):
+            require_status_read(options)
         return ["api", action, "--hostname", host, *options]
     require(action in ACTIONS.get(group, "").split(), "Unsupported GitHub operation.")
     if group in ("pr", "issue") and action not in ("list", "create"):

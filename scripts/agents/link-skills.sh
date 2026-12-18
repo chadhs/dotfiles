@@ -4,6 +4,8 @@
 # Match manage-skills ownership.  A missing target is only identifiable
 # when it has the same skill name as the link.  Never follow arbitrary aliases.
 managed_skill_link() (
+  # Use the same ASCII name rules as the Python audit in every locale.
+  LC_ALL=C
   destination=$(readlink "$1") || exit 1
   for part in "${1##*/}" "${destination##*/}"; do
     [ "${#part}" -le 64 ] || exit 1
@@ -15,6 +17,9 @@ managed_skill_link() (
         [ -f "$destination/SKILL.md" ]
         exit $?
       fi ;;
+    "$HOME/dotfiles/utils/agents/skills")
+      # Recover only same-name links left by moving the default checkout.
+      [ ! -e "$HOME/dotfiles" ] && [ ! -L "$HOME/dotfiles" ] || exit 1 ;;
     "$dest")
       [ "${1%/*}" != "$dest" ] || exit 1
       if [ -e "$destination" ] || [ -L "$destination" ]; then
@@ -57,6 +62,15 @@ link_skills_from(){
 # link the whole directory to the merge dir.
 sync_skill_target(){
   target_dir="$1"
+  parent="${target_dir%/*}"
+  while [ "$parent" != "$HOME" ]; do
+    case "$parent" in "$HOME/"*) ;; *) fail "skill directory outside HOME: $target_dir" ;; esac
+    if [ -L "$parent" ] || { [ -e "$parent" ] && [ ! -d "$parent" ]; }; then
+      warn "leaving custom skill parent in place: $parent"
+      return 0
+    fi
+    parent="${parent%/*}"
+  done
   mkdir -p "$(dirname "$target_dir")"
   if [ -d "$target_dir" ] && [ ! -L "$target_dir" ]; then
     # Preserve existing real entries and links owned by packages or other tools.
@@ -116,9 +130,14 @@ link_agent_skills(){
   local_dir="$HOME/.agents/skills-local"
   dest="$HOME/.agents/skills"
 
+  if [ -L "$HOME/.agents" ] || { [ -e "$HOME/.agents" ] && [ ! -d "$HOME/.agents" ]; }; then
+    fail "refusing to write through custom skill parent: $HOME/.agents"
+  fi
   if [ -L "$dest" ]; then
     [ "$(readlink "$dest")" = "$shared" ] || fail "refusing to replace custom skills link: $dest"
     rm -f "$dest"
+  elif [ -e "$dest" ] && [ ! -d "$dest" ]; then
+    fail "refusing to replace custom skills file: $dest"
   fi
   mkdir -p "$local_dir" "$dest"
 

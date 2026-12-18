@@ -94,6 +94,18 @@ class ScopeTests(unittest.TestCase):
             with self.subTest(flags=flags), self.assertRaises(scoped.ScopeError):
                 scoped.bind_command(endpoint + flags, "github.com", "one/two")
 
+    def test_rest_cannot_merge_or_move_branch_refs(self):
+        for endpoint, method in (("merges", "POST"), ("git/refs", "POST"),
+                                 ("git/refs/heads/fix", "PATCH"), ("git/refs/heads/topic", "DELETE")):
+            args = ["api", "repos/{owner}/{repo}/" + endpoint]
+            with self.subTest(endpoint=endpoint, method=method):
+                self.assertEqual(scoped.bind_command(args, "github.com", "one/two")[1],
+                                 "repos/one/two/" + endpoint)
+                with self.assertRaises(scoped.ScopeError):
+                    scoped.bind_command(args + ["--method", method], "github.com", "one/two")
+                with self.assertRaises(scoped.ScopeError):
+                    scoped.bind_command(args + ["-f", "dummy=field"], "github.com", "one/two")
+
     def test_enterprise_and_public_token_scopes_are_separate(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(scoped, "probe") as probe:
             scope = Path(tmp).resolve()

@@ -243,6 +243,8 @@ class ManageSkillsTests(unittest.TestCase):
             directory_link(root / "custom-alias", retired)
             if not WINDOWS:
                 (root / "notes.txt").symlink_to(self.shared / "notes.txt")
+                # Normalizing this path would hide the missing intermediate directory.
+                (root / "personal").symlink_to(self.shared / "missing/../story")
         retired.rmdir()
         self.manage("setup", success=False, unchanged=True)
 
@@ -260,6 +262,17 @@ class ManageSkillsTests(unittest.TestCase):
 
     def test_custom_merge_root_is_never_replaced_or_written_through(self):
         self.assert_custom_root_preserved(self.merged)
+
+    def test_repair_dangling_links_to_a_relocated_default_checkout(self):
+        original = self.home / "dotfiles" / SHARED / "story"
+        original.mkdir(parents=True)
+        for root in self.targets:
+            root.mkdir(parents=True)
+            directory_link(root / "story", original)
+        (self.home / "dotfiles").rename(self.home / "former checkout")
+        self.manage("setup")
+        self.assert_installed(self.shared / "story")
+        self.manage("setup", unchanged=True)
 
     def test_custom_agents_parent_is_reported_without_any_writes(self):
         parent = self.merged.parent

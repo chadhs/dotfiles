@@ -62,9 +62,15 @@ def managed_target(path):
     dest = link_target(path)
     if dest is None or not valid_skill_name(dest.name) or not valid_skill_name(path.name):
         return None
-    # A dangling alias cannot prove its former target was an installed skill.
-    if not os.path.lexists(dest) and dest.name != path.name:
+    # A lexical ".." can cross a symlink or hide a missing component.
+    # Require a real match for live targets and a canonical name for missing ones.
+    if dest.is_dir():
+        if not path.is_dir() or not path.samefile(dest):
+            return None
+    elif dest.name != path.name or ".." in Path(os.readlink(path)).parts:
         return None
+    if dest.parent == HOME / "dotfiles/utils/agents/skills" and not os.path.lexists(HOME / "dotfiles"):
+        return dest
     if dest.parent in (SHARED, LOCAL, DRAFTS):
         if os.path.lexists(dest) and not (dest / "SKILL.md").is_file():
             return None
