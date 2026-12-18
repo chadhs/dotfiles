@@ -5,54 +5,24 @@ import os
 from pathlib import Path
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
 import unittest
+from urllib.parse import unquote, urlsplit
 
-
-ROOT = Path(__file__).resolve().parents[3]
-SHARED = Path("utils/agents/skills")
-WINDOWS = os.name == "nt"
-POWERSHELL = shutil.which("pwsh")
-
-
-def directory_link(link, target):
-    if WINDOWS:
-        # Junctions work without administrator rights or Developer Mode.
-        subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", str(link), str(target)],
-                       check=True, stdout=subprocess.DEVNULL)
-    else:
-        link.symlink_to(target, target_is_directory=True)
-
-
-def remove_link(link):
-    if WINDOWS:
-        link.rmdir()
-    else:
-        link.unlink()
-
-
-def snapshot(root):
-    """Include links and their targets without following dangling or directory links."""
-    files = {}
-    pending = [root]
-    while pending:
-        for path in pending.pop().iterdir():
-            info = path.lstat()
-            if path.is_symlink() or (WINDOWS and info.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT):
-                content = os.readlink(path)
-            elif path.is_dir():
-                pending.append(path)
-                content = None
-            else:
-                content = path.read_bytes()
-            files[path.relative_to(root)] = info.st_mode, info.st_mtime_ns, content
-    return files
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+from _skill_fixtures import (
+    POWERSHELL, ROOT, SHARED, WINDOWS, directory_link, home_env, minimal_checkout,
+    remove_link, run_manage, skill, snapshot,
+)
 
 
 class AuditSkillsTests(unittest.TestCase):
+    skill = staticmethod(skill)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="skill audit ")
         self.addCleanup(tmp.cleanup)
@@ -63,11 +33,10 @@ class AuditSkillsTests(unittest.TestCase):
         self.local = self.home / ".agents/skills-local"
         self.merged = self.home / ".agents/skills"
         self.consumers = [self.home / ".claude/skills", self.home / ".gemini/config/skills"]
-        for file in ("scripts/doctor.sh", "scripts/agents/check-skills.sh", "scripts/profile.sh", "windows/doctor.ps1",
-                     SHARED / "council/SKILL.md", SHARED / "council/assets/defaults.json"):
+        for file in ("scripts/doctor.sh", "scripts/agents/check-skills.sh", "scripts/profile.sh", "windows/doctor.ps1"):
             (self.repo / file).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / file, self.repo / file)
-        shutil.copytree(ROOT / SHARED / "manage-skills", self.shared / "manage-skills")
+        minimal_checkout(self.repo, names=())
         self.local.mkdir(parents=True)
         self.merged.mkdir()
         self.skill(self.shared, "guide", "Shared sample")
@@ -80,14 +49,6 @@ class AuditSkillsTests(unittest.TestCase):
             # The shell and PowerShell entry points use different launcher names.
             for launcher in ("python3", "python"):
                 (self.bin / launcher).symlink_to(sys.executable)
-
-    def skill(self, root, name, description):
-        directory = root / name
-        directory.mkdir(parents=True)
-        (directory / "SKILL.md").write_text(
-            f"---\nname: {name}\ndescription: {description}\n---\n\nPrivate skill body.\n",
-            encoding="utf-8",
-        )
 
     def link(self, whole_roots=False):
         sources = {p.name: p for root in (self.shared, self.local) for p in root.iterdir()}
@@ -104,13 +65,8 @@ class AuditSkillsTests(unittest.TestCase):
 
     def audit(self, *args, expected=0, powershell=False, **settings):
         # An allowlist keeps host-specific agent configuration out of every run.
-        env = dict(HOME=str(self.home), USERPROFILE=str(self.home), XDG_CONFIG_HOME=str(self.home / ".config"),
-                   TMPDIR=str(self.root), PATH=str(self.bin))
-        if WINDOWS:
-            for key in ("SystemRoot", "PATHEXT", "WINDIR", "COMSPEC"):
-                if key in os.environ:
-                    env[key] = os.environ[key]
-            env.update(HOME=str(self.root / "wrong home"), TEMP=str(self.root), TMP=str(self.root))
+        env = home_env(self.home, self.root, path=self.bin)
+        command = None
         if powershell:
             # PowerShell writes StartupProfileData-NonInteractive under its startup
             # profile on Windows.  Switch to the monitored profile only for the audit.
@@ -127,18 +83,18 @@ class AuditSkillsTests(unittest.TestCase):
             command = [POWERSHELL, "-NoProfile", "-NonInteractive", "-Command",
                        "$env:HOME = $env:AUDIT_HOME; $env:USERPROFILE = $env:AUDIT_PROFILE; "
                        "& $env:AUDIT_SCRIPT -Skills", *args, "; exit $LASTEXITCODE"]
-        elif WINDOWS:
-            command = [sys.executable, "-IB", "-X", "utf8",
-                       self.shared / "manage-skills/scripts/manage.py", "audit", *args]
-        else:
+        elif not WINDOWS:
             command = ["sh", self.repo / "scripts/doctor.sh", "--skills", *args]
         env.update(settings)
         before = snapshot(self.root)
-        result = subprocess.run(
-            command,
-            cwd=self.root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT, encoding="utf-8", timeout=30,
-        )
+        if command is None:
+            result = run_manage(self.shared / "manage-skills/scripts/manage.py", "audit", *args, env=env, cwd=self.root)
+        else:
+            result = subprocess.run(
+                command,
+                cwd=self.root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT, encoding="utf-8", timeout=30,
+            )
         after = snapshot(self.root)
         changed = sorted(str(p) for p in before.keys() | after.keys() if before.get(p) != after.get(p))
         self.assertFalse(changed, f"Audit changed {len(changed)} paths: {changed[:20]}")
@@ -335,6 +291,16 @@ class AuditSkillsTests(unittest.TestCase):
         active = {f.parent.name for f in (ROOT / SHARED).glob("*/SKILL.md")}
         documented = set(re.findall(r"\]\(skills/([^/]+)/SKILL\.md\)", guide))
         self.assertEqual(active, documented)
+
+    def test_shared_skill_markdown_links_resolve(self):
+        skills = ROOT / SHARED
+        for doc in (*skills.rglob("*.md"), skills.parent / "README.md", skills.parent / "backlog.md"):
+            if not doc.is_file():
+                continue
+            for ref in re.findall(r"\]\(([^)\s]+)\)", doc.read_text(encoding="utf-8")):
+                url = urlsplit(ref)
+                if not url.scheme and not url.netloc and url.path:
+                    self.assertTrue((doc.parent / unquote(url.path)).exists(), f"{doc}: {ref}")
 
 
 if __name__ == "__main__":

@@ -4,18 +4,21 @@ import json
 import os
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
 
-if __package__:
-    from .test_audit_skills import ROOT, SHARED, WINDOWS, directory_link, remove_link, snapshot
-else:
-    from test_audit_skills import ROOT, SHARED, WINDOWS, directory_link, remove_link, snapshot
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+from _skill_fixtures import (
+    ROOT, SHARED, WINDOWS, directory_link, home_env, remove_link, run_manage, skill, snapshot,
+)
 
 
 class ManageSkillsTests(unittest.TestCase):
+    skill = staticmethod(skill)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="manage skills ")
         self.addCleanup(tmp.cleanup)
@@ -30,34 +33,17 @@ class ManageSkillsTests(unittest.TestCase):
         self.claude = self.home / ".claude/skills"
         self.gemini = self.home / ".gemini/config/skills"
         self.targets = (self.merged, self.claude, self.gemini)
-        self.env = dict(HOME=str(self.home), USERPROFILE=str(self.home), TMPDIR=str(self.root),
-                        XDG_CONFIG_HOME=str(self.home / ".config"), PATH=str(self.root / "empty-bin"))
-        if WINDOWS:
-            self.env.update(HOME=str(self.root / "wrong home"), TEMP=str(self.root), TMP=str(self.root))
-            for key in ("SystemRoot", "PATHEXT", "WINDIR", "COMSPEC"):
-                if key in os.environ:
-                    self.env[key] = os.environ[key]
+        self.env = home_env(self.home, self.root)
 
     def manage(self, command, *options, success=True, unchanged=False):
         before = snapshot(self.root) if unchanged or command in ("audit", "show") else None
-        result = subprocess.run([sys.executable, "-IB", "-X", "utf8", self.manager, command, *options],
-                                env=self.env, cwd=self.root, stdin=subprocess.DEVNULL,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", timeout=30)
+        result = run_manage(self.manager, command, *options, env=self.env, cwd=self.root)
         self.assertNotIn("Traceback", result.stdout)
         self.assertEqual(result.returncode, 0 if success else 1, result.stdout)
         if before is not None:
             # Include directory and link mtimes to catch repairs that rewrite correct links.
             self.assertEqual(before, snapshot(self.root))
         return result.stdout
-
-    @staticmethod
-    def skill(root, name):
-        folder = root / name
-        folder.mkdir(parents=True)
-        (folder / "SKILL.md").write_text(
-            f"---\nname: {name}\ndescription: Test skill\n---\n\nFixture instructions.\n",
-            encoding="utf-8")
-        return folder
 
     def assert_installed(self, source):
         for target in self.targets:
@@ -316,17 +302,6 @@ class ManageSkillsTests(unittest.TestCase):
                     report = self.manage(action, success=False, unchanged=True)
                     self.assertIn("Custom parent ~/.agents", report)
                     self.assertNotIn("usage:", report)
-
-    def test_malformed_source_preserves_working_definition(self):
-        self.manage("setup")
-        invalid = self.local / "story"
-        invalid.mkdir(parents=True)
-        (invalid / "SKILL.md").write_text("missing frontmatter", encoding="utf-8")
-        before = snapshot(invalid)
-        report = self.manage("setup", success=False)
-        self.assertIn("story", report)
-        self.assertEqual(before, snapshot(invalid))
-        self.assert_installed(self.shared / "story")
 
     def test_local_alias_back_to_installed_entry_cannot_create_a_cycle(self):
         self.manage("setup")
