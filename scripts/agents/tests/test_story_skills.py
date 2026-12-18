@@ -708,8 +708,10 @@ class StorySkillsTests(unittest.TestCase):
                 merged.symlink_to(f"{home}/dotfiles/utils/agents/skills")
                 if installer == "deploy":
                     # The second run must recognize the links the first one wrote.
+                    # deploy.sh spells DOTFILES_ROOT as "$HOME/dotfiles".
                     for _ in range(2):
-                        self.assertNotIn("custom skills", deploy_skills(home, checkout).stderr)
+                        result = deploy_skills(home, f"{home}/dotfiles")
+                        self.assertNotIn("custom skills", result.stderr)
                 else:
                     self.setup_skills(home, checkout)
                 self.assertFalse(merged.is_symlink())
@@ -719,9 +721,14 @@ class StorySkillsTests(unittest.TestCase):
 
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_skill_links_written_under_a_home_with_a_trailing_slash(self):
-        for installer in ("deploy", "setup"):
-            with self.subTest(installer=installer), tempfile.TemporaryDirectory() as tmp:
-                home = Path(tmp).resolve()
+        for installer, linked in product(("deploy", "setup"), (False, True)):
+            with self.subTest(installer=installer, linked=linked), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp).resolve() / "home"
+                home.mkdir()
+                if linked:
+                    # Like /home -> /var/home, the checkout's physical path differs.
+                    home.parent.joinpath("alias").symlink_to(home)
+                    home = home.parent / "alias"
                 spelled, checkout = f"{home}/", home / "dotfiles"
                 shared = checkout / "utils/agents/skills"
                 shutil.copytree(SKILLS, shared)
@@ -733,7 +740,7 @@ class StorySkillsTests(unittest.TestCase):
                 claude.joinpath("story").symlink_to(f"{spelled}/.agents/skills/story")
                 merged.joinpath("retired").symlink_to(f"{spelled}/.agents/skills-local/retired")
                 if installer == "deploy":
-                    deploy_skills(spelled, checkout)
+                    deploy_skills(spelled, f"{spelled}/dotfiles")
                 else:
                     self.setup_skills(spelled, checkout)
                 for root in (merged, claude):

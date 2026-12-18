@@ -15,7 +15,7 @@ managed_skill_link() (
     case "$part" in ''|-*|*-|*--*|*[!a-z0-9-]*) exit 1 ;; esac
   done
   case "${destination%/*}" in
-    "$shared"|"$physical_shared"|"$local_dir"|"$DOTFILES_ROOT/utils/agents/drafts"|"${physical_shared%/*}/drafts")
+    "$shared"|"$physical_shared"|"$local_dir"|"${shared%/*}/drafts"|"${physical_shared%/*}/drafts")
       if [ -e "$destination" ] || [ -L "$destination" ]; then
         [ -f "$destination/SKILL.md" ]
         exit $?
@@ -270,7 +270,9 @@ link_agent_skills(){
   normalize_path "$HOME"
   home="$normalized_path"
   physical_home=$(CDPATH='' cd -- "$home" && pwd -P)
-  shared="${DOTFILES_ROOT}/utils/agents/skills"
+  # deploy.sh spells DOTFILES_ROOT from HOME, so normalize it the same way.
+  normalize_path "${DOTFILES_ROOT}/utils/agents/skills"
+  shared="$normalized_path"
   physical_shared="$shared"
   if [ -d "$shared" ]; then
     physical_shared=$(CDPATH='' cd -- "$shared" && pwd -P)
