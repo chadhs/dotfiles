@@ -86,6 +86,8 @@ continues on the draft.  `full send, but leave the merge to me` means
 After a manual merge, say `cleanup worktrees` or `clean up worktrees`
 (optionally naming one PR) to reconcile eligible merged story worktrees in
 the current repository under [story's post-merge cleanup rules](skills/story/SKILL.md#clean-up-after-merge).
+This includes clean T3 worktrees once their owning thread or delegate has
+completed and settled, and no other session or pending task uses them.
 Plans, drafts, `full stop`, `finish PR`, setup only, and read-only checks
 leave worktrees and branches intact.
 
