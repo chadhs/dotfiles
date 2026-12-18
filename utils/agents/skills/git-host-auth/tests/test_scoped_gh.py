@@ -41,6 +41,19 @@ class ScopeTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaises(scoped.ScopeError):
                 scoped.remote_target(url)
 
+    def test_matching_remotes_and_mixed_transport(self):
+        ssh = "git@client:org/project.git"
+        https = "https://github.com/org/project.git"
+        for fetch, push, alias in ((ssh, "ssh://git@client/org/project", "client"),
+                                   (https, ssh, "client"), (https, https, "github.com")):
+            with self.subTest(fetch=fetch, push=push), patch.object(scoped, "git", side_effect=[fetch, push]):
+                self.assertEqual(scoped.checkout_remote({}, "upstream", "github.com"), (alias, None, "org/project"))
+        for fetch, push in ((ssh, https), (https, https.replace("github.com", "unrelated.example.org")),
+                            (ssh, ssh + "\n" + ssh), (https, "git@client:other/project.git")):
+            with self.subTest(fetch=fetch, push=push), patch.object(scoped, "git", side_effect=[fetch, push]):
+                with self.assertRaises(scoped.ScopeError):
+                    scoped.checkout_remote({}, "upstream", "github.com")
+
     def test_host_and_repository_are_bound_for_writes_and_reads(self):
         create = ["pr", "create", "--head", "fix", "--base", "main", "--draft", "--body-file", "-"]
         self.assertEqual(scoped.bind_command(create, "github.com", "one/two"),
@@ -55,6 +68,31 @@ class ScopeTests(unittest.TestCase):
                      "pr create --base main", "config set alias"):
             with self.subTest(args=args), self.assertRaises(scoped.ScopeError):
                 scoped.bind_command(args.split(), "github.com", "one/two")
+
+    def test_pr_merge_requires_one_full_explicit_head_without_automation(self):
+        sha = "0123456789abcdef" * 2 + "01234567"
+        merge = ["pr", "merge", "42"]
+        pin = ["--match-head-commit", sha]
+        for flags in (["--squash", *pin, "--subject", "Title"], [f"--match-head-commit={sha}", "--merge"]):
+            args = merge + flags
+            self.assertEqual(scoped.bind_command(args, "github.com", "one/two"),
+                             args + ["--repo", "github.com/one/two"])
+        for flags in ([], ["--match-head-commit"], ["--match-head-commit", sha[:7]],
+                      ["--match-head-commit=" + "z" * 40], [*pin, *pin], [*pin, f"--match-head-commit={sha}"],
+                      ["--body", f"--match-head-commit={sha}"], [*pin, "--admin"], ["--auto", *pin],
+                      [*pin, "--auto=true"], [*pin, "--disable-auto"]):
+            with self.subTest(flags=flags), self.assertRaises(scoped.ScopeError):
+                scoped.bind_command(merge + flags, "github.com", "one/two")
+
+    def test_rest_pr_merge_endpoint_only_allows_reading_status(self):
+        endpoint = ["api", "repos/{owner}/{repo}/pulls/42/merge"]
+        for flags in ([], ["--method", "GET"], ["-X", "GET"]):
+            self.assertEqual(scoped.bind_command(endpoint + flags, "github.com", "one/two")[1],
+                             "repos/one/two/pulls/42/merge")
+        for flags in (["-X", "PUT"], ["--method=PUT"], ["--method", "PUT", "--method", "GET"],
+                      ["--input", "-"], ["-f", "merge_method=squash"]):
+            with self.subTest(flags=flags), self.assertRaises(scoped.ScopeError):
+                scoped.bind_command(endpoint + flags, "github.com", "one/two")
 
     def test_enterprise_and_public_token_scopes_are_separate(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(scoped, "probe") as probe:
@@ -104,8 +142,11 @@ args = sys.argv[1:]
 if tool.name == "ssh":
     key = Path(args[args.index("-i") + 1])
     login = {"first": "alice", "second": "bob"}[key.name]
+    port = args[args.index("-p") + 1] if "-p" in args else "22"
+    with (tool.parent / "ssh-log").open("a") as log:
+        print(args[-1], port, file=log)
     if "-G" in args:
-        print("hostname github.com\nuser git\nport 22\nidentitiesonly yes")
+        print(f"hostname github.com\nuser git\nport {port}\nidentitiesonly yes")
         print("identityfile", key)
     else:
         assert "-T" in args
@@ -221,6 +262,56 @@ class ScopedGitHubTests(unittest.TestCase):
                 (client.parent / ".envrc").write_text(exports)
                 result, calls = self.invoke(client)
                 self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(calls, [])
+
+    def test_https_fetch_uses_effective_ssh_push_alias_and_port(self):
+        repo = self.checkout("second", "export GITHUB_TOKEN=dummy-client")
+        self.git(repo, "remote", "set-url", "origin", "https://github.com/shared/project.git")
+        self.git(repo, "config", "url.git@client:.pushInsteadOf", "https://github.com/")
+        log = self.bin / "ssh-log"
+
+        def check_endpoint(alias, port):
+            log.write_text("")
+            result, calls = self.invoke(repo)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(calls, ["api bob", "pr bob"])
+            self.assertEqual(log.read_text().splitlines(), [f"git@{alias} {port}"] * 2)
+
+        check_endpoint("client", "22")
+        self.git(repo, "config", "remote.origin.pushurl", "ssh://git@override:2222/shared/project")
+        check_endpoint("override", "2222")
+
+    def test_unpinned_merge_stops_before_ssh_and_cli(self):
+        repo = self.checkout("second", "export GITHUB_TOKEN=dummy-client")
+        result, calls = self.invoke(repo, command=("pr", "merge", "42", "--squash"))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("--match-head-commit", result.stderr)
+        self.assertFalse((self.bin / "ssh-log").exists())
+        self.assertEqual(calls, [])
+
+    def test_ambiguous_or_disagreeing_remotes_stop_before_ssh_and_cli(self):
+        repo = self.checkout("second", "export GITHUB_TOKEN=dummy-client")
+        url = "git@github.com:shared/project.git"
+        for fetch, pushes in (
+            ([url], ["git@github.com:other/project.git"]),
+            ([url], ["git@different:shared/project.git"]),
+            ([url], ["ssh://git@github.com:2222/shared/project.git"]),
+            ([url], [url, url]), ([url, url], [url]),
+            (["https://elsewhere.invalid/shared/project.git"], [url]),
+            ([url], ["https://dummy-host@github.com/shared/project.git"]),
+        ):
+            with self.subTest(fetch=fetch, pushes=pushes):
+                self.git(repo, "config", "--replace-all", "remote.origin.url", fetch[0])
+                for additional in fetch[1:]:
+                    self.git(repo, "config", "--add", "remote.origin.url", additional)
+                self.git(repo, "config", "--replace-all", "remote.origin.pushurl", pushes[0])
+                for additional in pushes[1:]:
+                    self.git(repo, "config", "--add", "remote.origin.pushurl", additional)
+                log = self.bin / "ssh-log"
+                log.write_text("")
+                result, calls = self.invoke(repo)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(log.read_text(), "")
                 self.assertEqual(calls, [])
 
     def test_wrong_login_stops_before_repository_access(self):

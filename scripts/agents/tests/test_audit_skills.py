@@ -118,6 +118,8 @@ class AuditSkillsTests(unittest.TestCase):
             cache = tempfile.TemporaryDirectory()
             self.addCleanup(cache.cleanup)
             env.update(POWERSHELL_TELEMETRY_OPTOUT="1", POWERSHELL_UPDATECHECK="Off",
+                       TEMP=cache.name, TMP=cache.name, TMPDIR=cache.name,
+                       PSModuleAnalysisCachePath=str(Path(cache.name) / "ModuleAnalysisCache"),
                        XDG_CACHE_HOME=cache.name, XDG_DATA_HOME=cache.name,
                        XDG_CONFIG_HOME=cache.name, APPDATA=cache.name, LOCALAPPDATA=cache.name)
         elif WINDOWS:
@@ -132,7 +134,9 @@ class AuditSkillsTests(unittest.TestCase):
             cwd=self.root, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, encoding="utf-8", timeout=30,
         )
-        self.assertEqual(snapshot(self.root), before)
+        after = snapshot(self.root)
+        changed = sorted(str(p) for p in before.keys() | after.keys() if before.get(p) != after.get(p))
+        self.assertFalse(changed, f"Audit changed {len(changed)} paths: {changed[:20]}")
         self.assertEqual(result.returncode, expected, result.stdout)
         self.assertNotIn("Private skill body", result.stdout)
         return result.stdout
@@ -154,6 +158,19 @@ class AuditSkillsTests(unittest.TestCase):
         self.assertIn("Shared sample", self.audit("-Details", powershell=True))
         remove_link(self.consumers[0] / "guide")
         self.assertIn("missing", self.audit(powershell=True, expected=1))
+
+    @unittest.skipUnless(POWERSHELL and not WINDOWS, "requires PowerShell and POSIX launcher stubs")
+    def test_powershell_falls_back_when_python_is_an_inactive_alias(self):
+        self.link()
+        (self.bin / "python").unlink()
+        for launcher, body in (
+            ("python", 'echo startup > "$TMPDIR/launcher-scratch"\nexit 49'),
+            ("py", 'test "$1" = "-3" || exit 1\nshift\nexec python3 "$@"'),
+        ):
+            path = self.bin / launcher
+            path.write_text("#!/bin/sh\n" + body + "\n", encoding="utf-8")
+            path.chmod(0o755)
+        self.assertIn("Shared sample", self.audit("-Details", powershell=True))
 
     def test_unicode_and_windows_line_endings(self):
         self.link()

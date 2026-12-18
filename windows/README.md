@@ -70,7 +70,8 @@ local. The scripts do not uninstall applications.
 ## Agent skill audit
 
 From the checkout root on Windows 11, run either command in PowerShell 7
-with native Python 3 on PATH (`python` or `py`).  The audit runs independently
+with native Python 3 on PATH.  The doctor checks that `python` can run
+Python 3 and falls back to `py -3` if needed.  The audit runs independently
 of the editor checks.  You can use it before installing the editors.
 
 ```powershell

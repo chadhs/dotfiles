@@ -17,6 +17,7 @@ except ImportError:
 
 HOME = Path.home()
 SHARED = Path(__file__).resolve().parents[2]
+DRAFTS = SHARED.parent / "drafts"
 LOCAL = HOME / ".agents/skills-local"
 MERGED = HOME / ".agents/skills"
 CLAUDE = HOME / ".claude/skills"
@@ -40,6 +41,41 @@ def is_link(path):
             stat.IO_REPARSE_TAG_SYMLINK, stat.IO_REPARSE_TAG_MOUNT_POINT)
     except OSError:
         return False
+
+
+def link_target(path):
+    """Read one hop so a foreign link through another directory stays foreign."""
+    if not is_link(path):
+        return None
+    value = os.readlink(path)
+    if os.name == "nt":
+        value = value.removeprefix("\\\\?\\")
+    return Path(os.path.abspath(path.parent / value))
+
+
+def managed_target(path):
+    """Limit repairs to direct skill sources and their managed mirrors."""
+    dest = link_target(path)
+    if dest is None or dest.name.startswith("."):
+        return None
+    if dest.parent in (SHARED, LOCAL, DRAFTS):
+        if os.path.lexists(dest) and not dest.is_dir():
+            return None
+        return dest
+    if path.parent in (CLAUDE, AGY) and dest.parent == MERGED:
+        # Keep mirrors of live app-managed directories and third-party links.
+        if not os.path.lexists(dest) or managed_target(dest) is not None:
+            return dest
+    return None
+
+
+def stale_target(path):
+    """An obsolete name can still point at a live draft or renamed skill."""
+    if path.parent not in (MERGED, CLAUDE, AGY):
+        return None
+    if any((source / path.name).is_dir() for source in (SHARED, LOCAL)):
+        return None
+    return managed_target(path)
 
 
 def setting(key, default):
@@ -128,24 +164,18 @@ def entries(root, problems):
             problems.add(f"Broken link {display(child)} -> {os.readlink(child)}.  Check the source before relinking.")
 
 
-def scan(root, problems, depth=0):
+def scan(root, problems, synced, depth=0):
     for folder in entries(root, problems):
-        if folder in (CLAUDE / "synced", CLAUDE_HOME / "skills/synced"):
+        # Claude may share a physical root with the merged and Antigravity catalogs.
+        if synced and root not in (SHARED, LOCAL) and folder.resolve() in synced:
             continue
-        # A removed skill can still resolve if its directory moved into drafts.
-        # Match deploy.sh's ownership rules without pruning anything.
         linked = is_link(folder)
-        if root in (MERGED, CLAUDE, AGY) and linked:
-            owners = (SHARED.parents[2], LOCAL) if root == MERGED else (SHARED.parents[2], LOCAL, MERGED)
-            # Normalize relative links and the extended path prefix on junctions.
-            target = folder.resolve()
-            sources = (SHARED, LOCAL) if root == MERGED else (MERGED,)
-            if (any(owner in target.parents for owner in owners)
-                    and not any((source / folder.name).is_dir() for source in sources)):
-                problems.add(f"Stale link {display(folder)} -> {display(target)}.  Check the managed link plan.")
+        if linked and (target := stale_target(folder)) is not None:
+            problems.add(f"Stale link {display(folder)} -> {display(target)}.  Check the managed link plan.")
+            continue
         if (depth < 5 and root not in (LOCAL, SHARED) and not linked
                 and not os.path.lexists(folder / "SKILL.md") and any(entries(folder, problems))):
-            yield from scan(folder, problems, depth + 1)
+            yield from scan(folder, problems, synced, depth + 1)
         else:
             yield inspect(folder)
 
@@ -242,9 +272,11 @@ def audit(details):
     # Key by the resolved SKILL.md so finding one definition through multiple
     # paths or whole-directory symlinks doesn't create false conflicts.
     catalogs = {}
+    synced = {path.resolve() for path in (CLAUDE / "synced", CLAUDE_HOME / "skills/synced")
+              if path.is_dir()}
     for root in paths:
         by_name = defaultdict(set)
-        for skill in scan(root, problems):
+        for skill in scan(root, problems, synced):
             by_name[skill.name].add(skill)
             if skill.error:
                 problems.add(f"{display(skill.path)}: {skill.error}.  Check the skill definition.")

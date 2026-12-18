@@ -49,7 +49,13 @@ case "$command_name" in
   uname) if [ "${1:-}" = -m ]; then echo x86_64; else echo "$OS"; fi ;;
   id) echo tester ;;
   getent) echo 'tester:x:1000:1000::/home/tester:/usr/bin/zsh' ;;
-  git) inject_failure git ;;
+  git)
+    inject_failure git
+    if [ "$1" = pull ] && [ -d "$HOME/after-pull" ]; then
+      mv "$HOME/dotfiles/scripts" "$HOME/before-pull" || exit 1
+      mv "$HOME/after-pull" "$HOME/dotfiles/scripts" || exit 1
+    fi
+    ;;
   systemctl|python3) exit 0 ;;
   sudo) [ "$1" = pacman ] && exec "$@"; exit 1 ;;
   pacman) inject_failure pacman ;;
@@ -164,6 +170,27 @@ for platform in Darwin Linux; do
     fi
   done
 done
+
+# A running installer keeps its old function bodies when git pull moves the
+# migration.  Recreate that caller without needing repository history in CI.
+new_home Linux self-update
+sed 's|scripts/agents/omarchy-retire-usage.sh|scripts/omarchy-retire-usage.sh|' \
+  "$fixture/deploy.sh" > "$repo/deploy.sh"
+grep -Fq 'scripts/omarchy-retire-usage.sh' "$repo/deploy.sh" || fail "missing legacy caller"
+cp -R "$repo/scripts" "$home/after-pull"
+mv "$repo/scripts/agents/omarchy-retire-usage.sh" "$repo/scripts/omarchy-retire-usage.sh"
+if [ -f "$root/scripts/omarchy-retire-usage.sh" ]; then
+  cp "$root/scripts/omarchy-retire-usage.sh" "$home/after-pull/"
+fi
+cp "$root/scripts/agents/omarchy-retire-usage.sh" "$home/after-pull/agents/"
+mkdir -p "$tmp/omarchy/bin" "$home/.local/bin"
+for collector in codex cursor opencode; do
+  ln -s "$bin/stub" "$tmp/omarchy/bin/omarchy-agent-usage-$collector"
+done
+legacy_usage="$home/.local/bin/omarchy-agent-usage-cursor"
+ln -s "$repo/omarchy/bin/omarchy-agent-usage-cursor" "$legacy_usage"
+run_deploy success
+[ ! -L "$legacy_usage" ] || fail "pre-update deploy did not run the relocated migration"
 
 existing_hooks() {
   new_home "$@"

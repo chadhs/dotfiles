@@ -44,7 +44,7 @@ class ManageSkillsTests(unittest.TestCase):
                                 env=self.env, cwd=self.root, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", timeout=30)
         self.assertNotIn("Traceback", result.stdout)
-        self.assertEqual(result.returncode == 0, success, result.stdout)
+        self.assertEqual(result.returncode, 0 if success else 1, result.stdout)
         if before is not None:
             # Include directory and link mtimes to catch repairs that rewrite correct links.
             self.assertEqual(before, snapshot(self.root))
@@ -71,6 +71,18 @@ class ManageSkillsTests(unittest.TestCase):
         for mirror in (self.claude, self.gemini):
             self.assertTrue(mirror.samefile(self.merged))
         self.manage("audit")
+        self.manage("setup", unchanged=True)
+
+    def test_synced_claude_bundle_is_excluded_through_whole_directory_links(self):
+        self.manage("setup")
+        # A bundled skill can reuse a name and omit a description.
+        bundle = self.claude / "synced/profile/story"
+        bundle.mkdir(parents=True)
+        (bundle / "SKILL.md").write_text("---\nname: story\n---\nBundled skill.\n", encoding="utf-8")
+        report = self.manage("audit", "--details")
+        self.assertEqual(report.count("story [Claude synced]"), 1)
+        self.assertNotIn("story [other]", report)
+        self.assertIn("Name overlap: story", report)
         self.manage("setup", unchanged=True)
 
     def test_only_skill_directories_change_on_setup(self):
@@ -177,6 +189,47 @@ class ManageSkillsTests(unittest.TestCase):
         self.assertIn("council", report)
         self.assertEqual(before, (snapshot(real), snapshot(package), os.readlink(link)))
 
+    def test_retired_live_draft_and_renamed_links_are_pruned_together(self):
+        for target in self.targets:
+            target.mkdir(parents=True)
+        self.manage("setup")
+        draft = self.skill(self.shared.parent / "drafts", "retired")
+        current = self.shared / "story"
+        for target in self.targets:
+            directory_link(target / "retired", draft)
+        directory_link(self.merged / "old-name", current)
+        directory_link(self.claude / "old-name", self.merged / "old-name")
+        directory_link(self.gemini / "old-name", current)
+        report = self.manage("audit", "--details", success=False)
+        self.assertIn("Stale link", report)
+        for target in self.targets:
+            for name in ("retired", "old-name"):
+                self.assertIn("Would remove ~/" + (target / name).relative_to(self.home).as_posix(), report)
+        self.manage("setup")
+        for target in self.targets:
+            for name in ("retired", "old-name"):
+                self.assertFalse(os.path.lexists(target / name))
+        self.assertTrue((draft / "SKILL.md").is_file())
+        self.assert_installed(current)
+        self.manage("setup", unchanged=True)
+
+    def test_setup_leaves_unmanaged_links_inside_checkout_alone(self):
+        for target in self.targets:
+            target.mkdir(parents=True)
+        self.manage("setup")
+        foreign = self.skill(self.shared.parent / "other", "foreign")
+        local_app = self.skill(self.merged, "local-app")
+        if not WINDOWS:
+            note = self.shared / "notes.txt"
+            note.write_text("personal notes", encoding="utf-8")
+            (self.merged / "notes").symlink_to(note)
+        for consumer in self.targets[1:]:
+            directory_link(consumer / "local-app", local_app)
+        for target in self.targets:
+            directory_link(target / "foreign", foreign)
+        self.manage("audit")
+        self.manage("setup", unchanged=True)
+
     def assert_custom_root_preserved(self, target):
         foreign = self.root / "foreign skills"
         self.skill(foreign, "third-party")
@@ -191,6 +244,22 @@ class ManageSkillsTests(unittest.TestCase):
 
     def test_custom_merge_root_is_never_replaced_or_written_through(self):
         self.assert_custom_root_preserved(self.merged)
+
+    def test_custom_agents_parent_is_reported_without_any_writes(self):
+        parent = self.merged.parent
+        for kind in ("file", "link"):
+            if kind == "file":
+                parent.write_text("private data", encoding="utf-8")
+            else:
+                parent.unlink()
+                foreign = self.root / "foreign profile"
+                foreign.mkdir()
+                directory_link(parent, foreign)
+            for action in ("audit", "show", "setup"):
+                with self.subTest(kind=kind, action=action):
+                    report = self.manage(action, success=False, unchanged=True)
+                    self.assertIn("Custom parent ~/.agents", report)
+                    self.assertNotIn("usage:", report)
 
     def test_malformed_source_preserves_working_definition(self):
         self.manage("setup")
