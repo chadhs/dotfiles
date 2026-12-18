@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from urllib.parse import unquote, urlsplit
@@ -124,6 +125,35 @@ class StorySkillsTests(unittest.TestCase):
                 self.assertTrue(parent.is_symlink())
                 self.assertTrue((skills / "retired").is_symlink())
                 self.assertFalse(os.path.lexists(skills / "demo"))
+
+    @unittest.skipIf(os.name == "nt", "POSIX deployment only")
+    def test_setup_and_deploy_share_a_live_checkout_under_a_home_alias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve() / "home"
+            alias = home.parent / "home-alias"
+            shutil.copytree(SKILLS, home / "dotfiles/utils/agents/skills")
+            alias.symlink_to(home)
+            deploy_skills(alias)
+            manager = alias / "dotfiles/utils/agents/skills/manage-skills/scripts/manage.py"
+            env = {"HOME": str(alias), "PATH": os.defpath}
+
+            def setup():
+                result = subprocess.run([sys.executable, "-IB", manager, "setup"], cwd=home, env=env,
+                                        capture_output=True, text=True, timeout=15)
+                self.assertEqual(result.returncode, 0, result.stdout)
+                return result.stdout
+
+            self.assertIn("Setup: 0 changes", setup())
+            override = alias / ".agents/skills-local/story"
+            shutil.copytree(SKILLS / "story", override)
+            setup()
+            self.assertTrue((alias / ".agents/skills/story").samefile(override))
+            shutil.rmtree(override)
+            setup()
+            shutil.copytree(SKILLS / "story", override)
+            deploy_skills(alias)
+            self.assertTrue((alias / ".agents/skills/story").samefile(override))
+            self.assertIn("Setup: 0 changes", setup())
 
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_deploy_relinks_a_moved_default_checkout(self):

@@ -12,7 +12,7 @@ managed_skill_link() (
     case "$part" in ''|-*|*-|*--*|*[!a-z0-9-]*) exit 1 ;; esac
   done
   case "${destination%/*}" in
-    "$shared"|"$local_dir"|"$DOTFILES_ROOT/utils/agents/drafts")
+    "$shared"|"$physical_shared"|"$local_dir"|"$DOTFILES_ROOT/utils/agents/drafts")
       if [ -e "$destination" ] || [ -L "$destination" ]; then
         [ -f "$destination/SKILL.md" ]
         exit $?
@@ -128,6 +128,10 @@ sync_skill_target(){
 link_agent_skills(){
   physical_home=$(CDPATH='' cd -- "$HOME" && pwd -P)
   shared="${DOTFILES_ROOT}/utils/agents/skills"
+  physical_shared="$shared"
+  if [ -d "$shared" ]; then
+    physical_shared=$(CDPATH='' cd -- "$shared" && pwd -P)
+  fi
   local_dir="$HOME/.agents/skills-local"
   dest="$HOME/.agents/skills"
 

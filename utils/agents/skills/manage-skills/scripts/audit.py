@@ -53,7 +53,12 @@ def link_target(path, *, absolute_only=False):
         value = value.removeprefix("\\\\?\\")
     if absolute_only and (not Path(value).is_absolute() or ".." in Path(value).parts):
         return None
-    return Path(os.path.abspath(path.parent / value))
+    dest = Path(os.path.abspath(path.parent / value))
+    # The shell uses $HOME as written.  Python derives SHARED from the physical
+    # checkout.  Unify the two only when they identify this exact skill root.
+    if dest.parent in DEFAULT_SKILL_ROOTS and dest.parent.is_dir() and dest.parent.resolve() == SHARED:
+        return SHARED / dest.name
+    return dest
 
 
 def valid_skill_name(name):
