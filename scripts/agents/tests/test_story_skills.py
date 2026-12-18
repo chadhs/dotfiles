@@ -83,7 +83,9 @@ class StorySkillsTests(unittest.TestCase):
                                    ("my-link", shared / "unknown"), ("old", shared / "current"),
                                    ("retired", retired), ("gone", shared / "gone")):
                     (root / name).symlink_to(dest)
+            (roots[1] / "custom").symlink_to(roots[0] / "gone")
             deploy_skills(home)
+            self.assertTrue((roots[1] / "custom").is_symlink())
             for root in roots:
                 for name in ("foreign", "notes.txt", "Notes", "my-link"):
                     self.assertTrue((root / name).is_symlink(), root / name)
@@ -126,6 +128,15 @@ class StorySkillsTests(unittest.TestCase):
                 self.assertTrue((skills / "retired").is_symlink())
                 self.assertFalse(os.path.lexists(skills / "demo"))
 
+    def setup_skills(self, home, checkout=None, *, expected=0):
+        manager = (checkout or home / "dotfiles") / "utils/agents/skills/manage-skills/scripts/manage.py"
+        result = subprocess.run(
+            [sys.executable, "-IB", manager, "setup"], cwd=home, env={"HOME": str(home), "PATH": os.defpath},
+            capture_output=True, text=True, timeout=15,
+        )
+        self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+        return result.stdout
+
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_setup_and_deploy_share_a_live_checkout_under_a_home_alias(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -134,26 +145,74 @@ class StorySkillsTests(unittest.TestCase):
             shutil.copytree(SKILLS, home / "dotfiles/utils/agents/skills")
             alias.symlink_to(home)
             deploy_skills(alias)
-            manager = alias / "dotfiles/utils/agents/skills/manage-skills/scripts/manage.py"
-            env = {"HOME": str(alias), "PATH": os.defpath}
-
-            def setup():
-                result = subprocess.run([sys.executable, "-IB", manager, "setup"], cwd=home, env=env,
-                                        capture_output=True, text=True, timeout=15)
-                self.assertEqual(result.returncode, 0, result.stdout)
-                return result.stdout
-
-            self.assertIn("Setup: 0 changes", setup())
+            self.assertIn("Setup: 0 changes", self.setup_skills(alias))
             override = alias / ".agents/skills-local/story"
             shutil.copytree(SKILLS / "story", override)
-            setup()
+            self.setup_skills(alias)
             self.assertTrue((alias / ".agents/skills/story").samefile(override))
             shutil.rmtree(override)
-            setup()
+            self.setup_skills(alias)
             shutil.copytree(SKILLS / "story", override)
             deploy_skills(alias)
             self.assertTrue((alias / ".agents/skills/story").samefile(override))
-            self.assertIn("Setup: 0 changes", setup())
+            self.assertIn("Setup: 0 changes", self.setup_skills(alias))
+
+            # A logical path is also used by deploy.sh after moving the checkout.
+            shutil.rmtree(override)
+            self.setup_skills(alias)
+            moved = alias / "relocated checkout"
+            (alias / "dotfiles").rename(moved)
+            deploy_skills(alias, moved)
+            self.assertIn("Setup: 0 changes", self.setup_skills(alias, moved))
+
+    @unittest.skipIf(os.name == "nt", "POSIX deployment only")
+    def test_local_alias_to_installed_skill_cannot_create_a_cycle_under_linked_home(self):
+        for installer, link in product(("setup", "deploy"), ("directory", "file")):
+            with self.subTest(installer=installer, link=link), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp).resolve() / "home"
+                alias = home.parent / "home-alias"
+                shared = home / "dotfiles/utils/agents/skills"
+                shutil.copytree(SKILLS, shared)
+                alias.symlink_to(home)
+                deploy_skills(alias)
+                override = alias / ".agents/skills-local/story"
+                if link == "directory":
+                    override.symlink_to("../skills/story")
+                else:
+                    override.mkdir()
+                    (override / "SKILL.md").symlink_to("../../skills/story/SKILL.md")
+                if installer == "deploy":
+                    deploy_skills(alias)
+                else:
+                    report = self.setup_skills(alias, expected=1)
+                    self.assertIn("depends on an installed link", report)
+                for root in (".agents/skills", ".claude/skills", ".gemini/config/skills"):
+                    self.assertTrue((alias / root / "story/SKILL.md").is_file(), root)
+
+    @unittest.skipIf(os.name == "nt", "POSIX deployment only")
+    def test_legacy_whole_skill_links_under_a_linked_home(self):
+        for installer in ("setup", "deploy"):
+            with self.subTest(installer=installer), tempfile.TemporaryDirectory() as tmp:
+                home = Path(tmp).resolve() / "home"
+                alias = home.parent / "home-alias"
+                checkout = alias / "src/dotfiles"
+                home.mkdir()
+                alias.symlink_to(home)
+                shared = checkout / "utils/agents/skills"
+                shutil.copytree(SKILLS, shared)
+                legacy = shared if installer == "setup" else shared.resolve()
+                roots = (alias / ".agents/skills", alias / ".claude/skills", alias / ".gemini/config/skills")
+                for root in roots:
+                    root.parent.mkdir(parents=True)
+                    root.symlink_to(legacy)
+                if installer == "deploy":
+                    deploy_skills(alias, checkout)
+                else:
+                    self.setup_skills(alias, checkout)
+                self.assertFalse(roots[0].is_symlink())
+                for root in roots:
+                    self.assertTrue(root.samefile(roots[0]))
+                    self.assertTrue((root / "story").samefile(shared / "story"))
 
     @unittest.skipIf(os.name == "nt", "POSIX deployment only")
     def test_deploy_relinks_a_moved_default_checkout(self):

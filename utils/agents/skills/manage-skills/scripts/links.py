@@ -7,8 +7,14 @@ import stat
 import tempfile
 from typing import Optional
 
-from audit import (AGY, CLAUDE, HOME, LOCAL, MERGED, SHARED, display, entries, inspect, is_link,
-                   link_target, managed_target, stale_target)
+from audit import (AGY, CLAUDE, HOME, LOCAL, MERGED, PHYSICAL_HOME, SHARED, display, entries,
+                   inspect, is_link, link_target, managed_target, stale_target)
+
+
+# Following a symlinked HOME can change the spelling of a relative override.
+# Do not resolve the installation links themselves: they lead to the sources.
+INSTALL_ROOTS = {base / root.relative_to(HOME)
+                 for base in (HOME, PHYSICAL_HOME) for root in (MERGED, CLAUDE, AGY)}
 
 
 def uses_install(path):
@@ -16,7 +22,7 @@ def uses_install(path):
     seen = set()
     while True:
         for part in reversed((path, *path.parents)):
-            if part in (MERGED, CLAUDE, AGY):
+            if part in INSTALL_ROOTS:
                 return True
             dest = link_target(part)
             if dest is not None:

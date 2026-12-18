@@ -16,7 +16,8 @@ except ImportError:
     yaml = None
 
 HOME = Path.home()
-DEFAULT_SKILL_ROOTS = {home / "dotfiles/utils/agents/skills" for home in (HOME, HOME.resolve())}
+PHYSICAL_HOME = HOME.resolve()
+DEFAULT_SKILL_ROOTS = {home / "dotfiles/utils/agents/skills" for home in (HOME, PHYSICAL_HOME)}
 SHARED = Path(__file__).resolve().parents[2]
 DRAFTS = SHARED.parent / "drafts"
 LOCAL = HOME / ".agents/skills-local"
@@ -54,10 +55,19 @@ def link_target(path, *, absolute_only=False):
     if absolute_only and (not Path(value).is_absolute() or ".." in Path(value).parts):
         return None
     dest = Path(os.path.abspath(path.parent / value))
-    # The shell uses $HOME as written.  Python derives SHARED from the physical
-    # checkout.  Unify the two only when they identify this exact skill root.
-    if dest.parent in DEFAULT_SKILL_ROOTS and dest.parent.is_dir() and dest.parent.resolve() == SHARED:
-        return SHARED / dest.name
+    if not absolute_only:
+        return dest
+    # Deploy uses the logical HOME, including for checkouts in other folders.
+    # Only normalize our sources.  Never resolve an individual skill link.
+    if HOME != PHYSICAL_HOME and dest.is_relative_to(HOME):
+        physical = PHYSICAL_HOME / dest.relative_to(HOME)
+        if physical == SHARED or physical.parent in (SHARED, DRAFTS):
+            return physical
+    # A symlink at ~/dotfiles can name this checkout too.  Handle both
+    # legacy whole-directory links and current per-skill links.
+    root = dest if dest in DEFAULT_SKILL_ROOTS else dest.parent
+    if root in DEFAULT_SKILL_ROOTS and root != SHARED and root.is_dir() and root.resolve() == SHARED:
+        return SHARED / dest.relative_to(root)
     return dest
 
 

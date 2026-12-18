@@ -12,7 +12,7 @@ managed_skill_link() (
     case "$part" in ''|-*|*-|*--*|*[!a-z0-9-]*) exit 1 ;; esac
   done
   case "${destination%/*}" in
-    "$shared"|"$physical_shared"|"$local_dir"|"$DOTFILES_ROOT/utils/agents/drafts")
+    "$shared"|"$physical_shared"|"$local_dir"|"$DOTFILES_ROOT/utils/agents/drafts"|"${physical_shared%/*}/drafts")
       if [ -e "$destination" ] || [ -L "$destination" ]; then
         [ -f "$destination/SKILL.md" ]
         exit $?
@@ -22,6 +22,7 @@ managed_skill_link() (
       [ ! -e "$HOME/dotfiles" ] && [ ! -L "$HOME/dotfiles" ] || exit 1 ;;
     "$dest")
       [ "${1%/*}" != "$dest" ] || exit 1
+      [ -d "$destination" ] || [ "${1##*/}" = "${destination##*/}" ] || exit 1
       if [ -e "$destination" ] || [ -L "$destination" ]; then
         managed_skill_link "$destination"
         exit $?
@@ -49,6 +50,14 @@ link_skills_from(){
     skill_target="$dest/$name"
     if [ -L "$skill_target" ]; then
       managed_skill_link "$skill_target" || continue
+      # A local alias can point back through this installation.  Replacing
+      # its own target would leave every consumer with a symlink loop.
+      if [ "$src" = "$local_dir" ]; then
+        [ "$skill" -ef "$skill_target" ] && continue
+        if [ -L "$skill/SKILL.md" ] && [ "$skill/SKILL.md" -ef "$skill_target/SKILL.md" ]; then
+          continue
+        fi
+      fi
     elif [ -e "$skill_target" ]; then
       continue
     fi
@@ -112,7 +121,7 @@ sync_skill_target(){
   elif [ -L "$target_dir" ]; then
     case "$(readlink "$target_dir")" in
       "$dest") ;;
-      "$shared") ln -sfn "$dest" "$target_dir" ;;
+      "$shared"|"$physical_shared") ln -sfn "$dest" "$target_dir" ;;
       *) warn "leaving custom skills link in place: $target_dir" ;;
     esac
   elif [ ! -e "$target_dir" ]; then
@@ -139,8 +148,10 @@ link_agent_skills(){
     fail "refusing to write through custom skill parent: $HOME/.agents"
   fi
   if [ -L "$dest" ]; then
-    [ "$(readlink "$dest")" = "$shared" ] || fail "refusing to replace custom skills link: $dest"
-    rm -f "$dest"
+    case "$(readlink "$dest")" in
+      "$shared"|"$physical_shared") rm -f "$dest" ;;
+      *) fail "refusing to replace custom skills link: $dest" ;;
+    esac
   elif [ -e "$dest" ] && [ ! -d "$dest" ]; then
     fail "refusing to replace custom skills file: $dest"
   fi
