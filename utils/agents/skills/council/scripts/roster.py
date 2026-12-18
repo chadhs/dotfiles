@@ -13,8 +13,8 @@ import settings
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--init", action="store_true", help="copy the shared defaults without overwriting a roster")
-    modes.add_argument("--save", action="store_true", help="validate and save a complete roster from JSON on stdin")
+    modes.add_argument("--init", action="store_true", help="initialize auto council settings without overwriting a roster")
+    modes.add_argument("--save", action="store_true", help="validate and save council settings from JSON on stdin")
     args = parser.parse_args()
     try:
         if args.init:

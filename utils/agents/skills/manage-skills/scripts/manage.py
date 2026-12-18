@@ -46,7 +46,14 @@ def report(details=False, *, show=False):
                 print(json.dumps(current, indent=2))
             else:
                 local = str(settings.DIRECTORY / f"{name}.json") == current["source"]
-                print(f"{name}: {'machine preferences' if local else 'defaults'}")
+                if not local:
+                    print(f"{name}: unconfigured (auto; run 'setup skills' or 'configure {name}')")
+                elif (name == "council" and current.get("mode") == "auto") or (
+                    name == "accelerate" and not current.get("swarm") and not current.get("zerg")
+                ):
+                    print(f"{name}: auto")
+                else:
+                    print(f"{name}: machine preferences")
     return status or int(bool(problems)), changes
 
 

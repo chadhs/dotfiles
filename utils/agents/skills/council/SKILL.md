@@ -18,27 +18,13 @@ For `setup skills`, `configure council`, or `show council`, use
 Ordinary reviews never prompt for setup or save preferences.
 
 1. Honor the user's explicit roster for this request or story, including restrictions on services.  An exact roster replaces all defaults, including saved efforts.  User-named reviewers are required unless marked optional.  An effort override alone keeps the same reviewers.
-2. Otherwise, before each round run [roster.py](scripts/roster.py) with `python3 -IB scripts/roster.py` from this skill's directory (`py -3 -IB scripts/roster.py` on Windows).  It reads `~/.agents/council.json` on the machine coordinating the review.  Only a missing file selects the [shared defaults](assets/defaults.json).  A local roster replaces the entire list.  Never append an omitted reviewer or probe an unselected service.  Stop on invalid or unreadable settings.
-3. Match each provider instance and model to the runtime's delegation catalog.  Verify its actual vendor.  The required reviewers must include at least two distinct models from two vendors.  One router can serve multiple vendors.  Aliases, accounts, and effort levels don't add diversity.  Use one fresh independent subagent per model.  The coordinator's own assessment never counts.
+2. Otherwise, before each round run [roster.py](scripts/roster.py) with `python3 -IB scripts/roster.py` from this skill's directory (`py -3 -IB scripts/roster.py` on Windows).  It reads `~/.agents/council.json` on the machine coordinating the review.  A missing file defaults to `{"mode": "auto"}`.  A saved `reviewers` list replaces all automatic selection; never append an omitted reviewer or probe an unselected service.  Stop on invalid or unreadable settings.
+3. Resolve the reviewers against the runtime's delegation catalog (for example `orchestrator_capabilities` in T3) and verify each model's actual vendor.
+   - **Auto mode (`{"mode": "auto"}`).** Consider only enabled providers that can run child tasks; never enable disabled providers, probe unconfigured CLIs, or switch accounts.  Select one strong model (preferring a marked favorite or flagship model) per distinct vendor, covering at least two distinct vendors and up to three when three distinct vendors are enabled.  Deduplicate by vendor so the same vendor is not picked twice across providers.
+   - **Pinned or explicit roster.** Match each selected provider instance and model to the catalog.  The required reviewers must include at least two distinct models from two vendors.  One router can serve multiple vendors.  Aliases, accounts, and effort levels don't add diversity.
+   - In both modes, use one fresh independent subagent per model.  The coordinator's own assessment never counts.
 4. Choose effort in descending priority.  Explicit reviewer settings override council settings, then whole-story settings, machine preferences, and runtime defaults.  In T3 use the provider's actual option name (for example `reasoningEffort`, `thought_level`, or `effort`) and follow the runtime's delegation rules.  Never silently switch providers, models, or effort.
-5. If a required choice can't run, report the gap and supported alternatives.  Skip unavailable optional reviewers.  Verify active settings again before reusing any earlier result.  Changes to the selected providers, models, requirements, or effort require fresh review.
-
-## Optional Opus
-
-Only for a selected Opus reviewer, check the Claude subscription each round.
-If the runtime uses the same account as the local Claude CLI, run
-`python3 -IB scripts/claude_subscription.py` relative to this skill directory.
-Only `available` confirms a subscription login.  For a different runtime,
-use its own subscription status.  Never expose account details, prompt for
-login, switch accounts, or fall back to API billing.
-
-Resolve `latest-opus` to the newest stable Opus the selected Claude runtime
-offers through that subscription.  Respect pinned versions and effort.
-
-If access is unknown, unavailable, or rate-limited, or the model or effort
-can't be used, skip optional Opus without asking or retrying.  Continue
-with the selected pair.  If Opus is required, report an incomplete round.
-Evaluate any valid Opus findings exactly like the other reviewers' findings.
+5. If fewer than two distinct vendors are available in auto mode, or if a required choice can't run, stop and report the gap and supported alternatives.  Skip unavailable optional reviewers.  Verify active settings again before reusing any earlier result.  Changes to the selected providers, models, requirements, or effort require fresh review.
 
 ## Identify the target
 

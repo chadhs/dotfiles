@@ -39,11 +39,13 @@ class AccelerationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 
-    def test_defaults_are_read_only(self):
+    def test_defaults_are_read_only_until_explicit_save(self):
         expected = {"source": "defaults", "swarm": {}, "zerg": {}}
         self.assertEqual(self.run_cli(), expected)
-        self.assertEqual(self.run_cli({"swarm": {}}), expected)
         self.assertFalse(self.local.parent.exists())
+        saved = {"source": str(self.local), "swarm": {}, "zerg": {}}
+        self.assertEqual(self.run_cli({"swarm": {}}), saved)
+        self.assertTrue(self.local.is_file())
 
     def test_saved_settings_are_per_machine_and_preserve_unrelated_options(self):
         expected = {"source": str(self.local), "swarm": SWARM, "zerg": ZERG}

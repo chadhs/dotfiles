@@ -8,8 +8,8 @@ import tempfile
 
 
 DIRECTORY = Path.home() / ".agents"
-DEFAULTS = Path(__file__).resolve().parents[2] / "council/assets/defaults.json"
 MODES = ("swarm", "zerg")
+AUTO_COUNCIL = {"mode": "auto"}
 
 
 def unique_fields(pairs):
@@ -22,8 +22,14 @@ def unique_fields(pairs):
 
 
 def parse_roster(data):
-    if not isinstance(data, dict) or set(data) != {"reviewers"} or not isinstance(data["reviewers"], list):
-        raise ValueError("expected an object containing only a reviewers array")
+    if not isinstance(data, dict):
+        raise ValueError("expected an object containing only mode or only a reviewers array")
+    if set(data) == {"mode"}:
+        if data["mode"] != "auto":
+            raise ValueError('council mode must be "auto"')
+        return data
+    if set(data) != {"reviewers"} or not isinstance(data["reviewers"], list):
+        raise ValueError("expected an object containing only mode or only a reviewers array")
     models, vendors = set(), set()
     for index, entry in enumerate(data["reviewers"], 1):
         label = f"reviewer {index}"
@@ -101,7 +107,7 @@ def read(name, *, replacing=False):
                 raise ValueError("expected an unlinked settings directory and regular file")
     except FileNotFoundError:
         if name == "council":
-            return str(DEFAULTS), parse(name, DEFAULTS.read_bytes())
+            return "defaults", dict(AUTO_COUNCIL)
         return "defaults", {mode: {} for mode in MODES}
     try:
         return str(path), parse(name, path.read_bytes())
@@ -116,7 +122,7 @@ def save(name, raw):
     source, current = read(name, replacing=True)
     data = parse(name, raw, current)
     path = DIRECTORY / f"{name}.json"
-    if current == data and (source == str(path) or name == "accelerate"):
+    if current == data and source == str(path):
         return source, current
     DIRECTORY.mkdir(parents=True, exist_ok=True)
     stream = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=DIRECTORY, delete=False)
@@ -132,8 +138,8 @@ def save(name, raw):
 
 def initialize_council():
     source, _ = read("council")
-    if source != str(DEFAULTS):
+    if source != "defaults":
         raise ValueError("a local council roster already exists")
     DIRECTORY.mkdir(parents=True, exist_ok=True)
     with (DIRECTORY / "council.json").open("xb") as stream:
-        stream.write(DEFAULTS.read_bytes())
+        stream.write((json.dumps(AUTO_COUNCIL, indent=2) + "\n").encode("utf-8"))

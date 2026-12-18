@@ -10,7 +10,7 @@ import unittest
 
 
 COUNCIL = Path(__file__).resolve().parents[3] / "utils/agents/skills/council"
-DEFAULTS = COUNCIL / "assets/defaults.json"
+AUTO = {"mode": "auto"}
 FIRST = dict(provider="router", vendor="one", model="one/model-a", effort="high")
 SECOND = dict(provider="router", vendor="two", model="two/model-b")
 PAIR = {"reviewers": [FIRST, SECOND]}
@@ -43,16 +43,22 @@ class CouncilRosterTests(unittest.TestCase):
         return json.loads(result.stdout)
 
     def test_default_preview_is_read_only(self):
-        expected = json.loads(DEFAULTS.read_text(encoding="utf-8"))
-        self.assertEqual(self.roster(), {"source": str(DEFAULTS), **expected})
+        self.assertEqual(self.roster(), {"source": "defaults", **AUTO})
         self.assertFalse(self.local.parent.exists())
 
     def test_init_never_overwrites_an_existing_roster(self):
-        self.roster("--init")
-        self.assertEqual(self.local.read_text(encoding="utf-8"), DEFAULTS.read_text(encoding="utf-8"))
+        self.assertEqual(self.roster("--init"), {"source": str(self.local), **AUTO})
+        self.assertEqual(json.loads(self.local.read_text(encoding="utf-8")), AUTO)
         self.roster("--save", data=PAIR)
         self.roster("--init", invalid=True)
         self.assertEqual(self.roster(), {"source": str(self.local), **PAIR})
+
+    def test_save_auto_creates_file_and_switches_back_from_pinned(self):
+        self.assertEqual(self.roster("--save", data=AUTO), {"source": str(self.local), **AUTO})
+        self.assertTrue(self.local.is_file())
+        self.assertEqual(self.roster("--save", data=PAIR), {"source": str(self.local), **PAIR})
+        self.assertEqual(self.roster("--save", data=AUTO), {"source": str(self.local), **AUTO})
+        self.assertEqual(json.loads(self.local.read_text(encoding="utf-8")), AUTO)
 
     def test_saving_identical_settings_preserves_file_and_directory(self):
         self.local.parent.mkdir()
@@ -133,6 +139,11 @@ class CouncilRosterTests(unittest.TestCase):
     def test_invalid_save_preserves_previous_selection(self):
         self.roster("--save", data=PAIR)
         before = self.local.read_bytes()
+        for bad in ({"mode": "manual"}, {"mode": ""}, {"mode": "auto", "reviewers": [FIRST, SECOND]},
+                    {"mode": None}, {}):
+            with self.subTest(payload=bad):
+                self.roster("--save", data=bad, invalid=True)
+                self.assertEqual(self.local.read_bytes(), before)
         for change in (dict(provider=""), dict(model=""), dict(effort=" "),
                        dict(model=FIRST["model"].upper()), dict(vendor="ONE"),
                        dict(optional=True), dict(optional="no"), dict(token="private@example.invalid")):

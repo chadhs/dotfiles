@@ -22,7 +22,7 @@ Resolve the installed link to find the checkout when needed.
 | `audit skills`, diagnose missing or conflicting skills | `audit --details` | Inspect the installation, agent paths, and configuration.  Never repair automatically. |
 | `show skills`, list installed skills | `show --details` | Include purposes and effective council and acceleration preferences.  Read-only. |
 | `show council` or `show accelerate` | `show council` or `show accelerate` | Show just the selected settings and source.  Read-only. |
-| `setup skills`, `set up skills`, or repair managed links | `setup` | Audit, repair managed skill links from this checkout, and verify. |
+| `setup skills`, `set up skills`, or repair managed links | `setup` | Audit, repair managed skill links from this checkout, prompt once for unconfigured `council` or `accelerate` preferences (defaulting to auto), and verify. |
 | `configure council` or `configure accelerate` | [Configuration procedure](references/configuration.md) | Save only the requested machine preferences.  Leave links alone. |
 
 Questions and quoted examples grant no write permission.  With no action,
@@ -32,7 +32,7 @@ model choices never start configuration.
 ## Set up this machine
 
 1. Use `setup` once.  It checks shared and local definitions, installs missing links, repairs incorrect managed targets, and removes retired managed links.  A valid local skill override wins.  Preserve existing files and third-party links.  Leave agent instructions, project rules, and T3 provider files untouched.
-2. Respect valid machine settings.  A missing preference file uses shared council defaults or automatic acceleration choices.  Neither requires a prompt or a saved copy.  If a required choice has no usable default, ask only for that decision.  For an explicit selection, follow the [configuration procedure](references/configuration.md) for that change only and rerun the read-only audit.  Never replace invalid preferences without an explicit selection.
+2. Check `council` and `accelerate` preferences from the setup report.  If either is valid and saved on disk (`auto` or `machine preferences`), leave it untouched with zero prompts.  If either is reported as unconfigured, prompt once for that file, recommending **Auto** (`{"mode": "auto"}` for council so the current model picks from available runtime providers with no further questions, or `{"swarm": {}, "zerg": {}}` for accelerate) alongside customizing specific settings from the live runtime catalog.  When pinning council reviewers, also ask for each selected reviewer's reasoning level from that model's supported catalog options (defaulting to the runtime default).  Save the user's explicit selection using the [configuration procedure](references/configuration.md) and rerun the read-only audit.  Never replace invalid preferences without an explicit selection.
 3. Report changes and unresolved findings from the final audit.  A healthy repeat run needs zero changes and zero prompts.  If another tool owns a conflict or the source checkout is outdated, explain the specific next step.  Never delete foreign entries or update the checkout as part of setup.
 
 Setup treats an extra absolute link directly to a live managed skill as a
