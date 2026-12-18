@@ -13,8 +13,8 @@ accounts, run a review, start workers, or save credentials or prompts.
 
 Write only `~/.agents/council.json`.  It accepts two formats:
 
-1. **Auto mode (recommended default):** `{"mode": "auto"}`.  At council time, the coordinating model picks at least two distinct vendors from the runtime's enabled providers and models.
-2. **Pinned roster:** `{"reviewers": [...]}` with at least two distinct required models from different vendors.  A router can serve multiple vendors.  Keep the chosen provider instance for each reviewer.  Include `provider`, `vendor`, and `model` plus optional `effort` and `optional` fields.  Omit effort for the runtime default.  Never add an unrequested provider or switch accounts.
+1. **Auto mode (recommended default):** `{"mode": "auto"}`.  Save with no follow-up effort prompt; at council time, the coordinating model picks at least two distinct vendors from the runtime's enabled providers and models.
+2. **Pinned roster:** `{"reviewers": [...]}` with at least two distinct required models from different vendors.  A router can serve multiple vendors.  Keep the chosen provider instance for each reviewer.  Include `provider`, `vendor`, and `model` plus optional `effort` and `optional` fields.  When interactively pinning reviewers during `setup skills` or `configure council`, ask for each selected reviewer's reasoning level using that model's supported catalog options, omitting `effort` to keep the runtime default.  Never add an unrequested provider or switch accounts.
 
 Save the complete choice (`{"mode": "auto"}` or a full `reviewers` array).  Keep [one-off choices](../../council/SKILL.md#select-reviewers) temporary.
 
