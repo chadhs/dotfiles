@@ -29,10 +29,11 @@ or Linux, including Omarchy, run this from the checkout root.
 python3 -IB -X utf8 utils/agents/skills/manage-skills/scripts/manage.py setup
 ```
 
-On Windows 11, run this in native PowerShell.
+On Windows 11, run this in native PowerShell (replace `python` with `py -3`
+if using the Windows Python launcher).
 
 ```powershell
-py -3 -IB -X utf8 .\utils\agents\skills\manage-skills\scripts\manage.py setup
+python -IB -X utf8 .\utils\agents\skills\manage-skills\scripts\manage.py setup
 ```
 
 Replace `setup` with `audit`, `show`, `show council`, or `show accelerate`
@@ -275,8 +276,8 @@ changes machine preferences.
 3. With no local file, council defaults to `{"mode": "auto"}`.
 
 For manual setup, run this from the checkout root.  Omit `--init` to
-display and validate the current setting.  On Windows use `py -3` in
-place of `python3`.
+display and validate the current setting.  On Windows use `python` or `py -3`
+in place of `python3`.
 
 ```sh
 python3 -IB utils/agents/skills/council/scripts/roster.py --init

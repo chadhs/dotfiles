@@ -14,7 +14,7 @@ contact providers, or invoke the skills being inventoried.
 
 Run [manage.py](scripts/manage.py) from this skill's directory with
 `python3 -IB -X utf8 scripts/manage.py` followed by the arguments below.
-On Windows 11 use `py -3 -IB -X utf8 scripts/manage.py` in the native profile.
+On Windows 11 use `python` (or `py -3`) with `-IB -X utf8 scripts/manage.py` in the native profile.
 Resolve the installed link to find the checkout when needed.
 
 | User request | Arguments | Boundary |

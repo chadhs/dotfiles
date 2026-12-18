@@ -112,11 +112,58 @@ class ScopeTests(unittest.TestCase):
     def test_enterprise_and_public_token_scopes_are_separate(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(scoped, "probe") as probe:
             scope = Path(tmp).resolve()
-            probe.return_value.stdout = json.dumps([str(scope / ".envrc"), "", "", "", "enterprise"])
-            self.assertEqual(scoped.load_token({}, scope, "git.example.org", explicit=True),
-                             ("GH_ENTERPRISE_TOKEN", "enterprise"))
+            payload = {"DIRENV_FILE": str(scope / ".envrc"), "GITHUB_ENTERPRISE_TOKEN": "enterprise"}
+            probe.return_value.stdout = json.dumps(payload).encode()
+            self.assertEqual(scoped.load_credentials({}, scope, "git.example.org", explicit=True),
+                             ({"GH_ENTERPRISE_TOKEN": "enterprise"}, "enterprise"))
             with self.assertRaises(scoped.ScopeError):
-                scoped.load_token({}, scope, "github.com", explicit=True)
+                scoped.load_credentials({}, scope, "github.com", explicit=True)
+
+    def test_gh_config_dir_scope_and_credential_conflicts(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(scoped, "probe") as probe:
+            scope = Path(tmp).resolve()
+            cfg = scope / "gh-work"
+            cfg.mkdir()
+            envrc = str(scope / ".envrc")
+            probe.return_value.stdout = json.dumps({"DIRENV_FILE": envrc, "GH_CONFIG_DIR": str(cfg)}).encode()
+            self.assertEqual(scoped.load_credentials({}, scope, "github.com", explicit=True),
+                             ({"GH_CONFIG_DIR": str(cfg)}, None))
+            for bad in (
+                {},
+                {"DIRENV_FILE": envrc},
+                {"DIRENV_FILE": envrc, "GH_CONFIG_DIR": "relative/path"},
+                {"DIRENV_FILE": envrc, "GH_CONFIG_DIR": str(scope / "missing")},
+                {"DIRENV_FILE": envrc, "GH_CONFIG_DIR": str(cfg), "GH_TOKEN": "dummy"},
+                {"DIRENV_FILE": envrc, "GH_CONFIG_DIR": str(cfg), "GH_ENTERPRISE_TOKEN": "dummy"},
+            ):
+                with self.subTest(bad=bad):
+                    probe.return_value.stdout = json.dumps(bad).encode() if bad else b""
+                    with self.assertRaises(scoped.ScopeError):
+                        scoped.load_credentials({}, scope, "github.com", explicit=True)
+
+    def test_ssh_options_accepts_resolved_system_ssh_and_rejects_other_binaries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            real_ssh = root / "ssh.exe"
+            real_ssh.write_text("")
+            other_ssh = root / "other-ssh.exe"
+            other_ssh.write_text("")
+            key = root / "id_ed25519"
+            key.write_text("")
+            with patch.object(scoped, "tool", return_value=str(real_ssh)), \
+                    patch.object(scoped, "probe") as probe:
+                probe.return_value.returncode = 0
+                probe.return_value.stdout = (
+                    f"global\0{real_ssh.as_posix()} -i {key.as_posix()} -o IdentitiesOnly=yes\0".encode()
+                )
+                self.assertEqual(scoped.ssh_options({}), ["-i", key.as_posix(), "-o", "IdentitiesOnly=yes"])
+                for bad_program in (other_ssh.as_posix(), "bin/ssh", "plink.exe"):
+                    with self.subTest(bad_program=bad_program):
+                        probe.return_value.stdout = (
+                            f"global\0{bad_program} -i {key.as_posix()} -o IdentitiesOnly=yes\0".encode()
+                        )
+                        with self.assertRaises(scoped.ScopeError):
+                            scoped.ssh_options({})
 
     def test_thread_resolution_requires_a_current_resolvable_thread_on_that_pr(self):
         query = scoped.bind_command(["resolve-thread", "42", "thread-1"], "github.com", "one/two")
@@ -148,6 +195,7 @@ class ScopeTests(unittest.TestCase):
 # its login independently, including a working global login when no token
 # is present.  Log even an attempted fallback, without recording tokens.
 STUB = r'''#!/usr/bin/env python3
+import json
 import os
 from pathlib import Path
 import sys
@@ -171,21 +219,29 @@ if tool.name == "ssh":
               file=sys.stderr)
         sys.exit(1)
 elif tool.name == "direnv":
-    operation, start, *command = args
-    assert operation == "exec"
+    assert args == ["export", "json"], args
     for name in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
-                 "GH_HOST", "GH_REPO", "DIRENV_DIFF"):
+                 "GH_CONFIG_DIR", "GH_HOST", "GH_REPO", "DIRENV_DIFF"):
         assert name not in os.environ, name
-    root = Path(start).resolve()
-    fixture = next(p / ".envrc" for p in (root, *root.parents) if (p / ".envrc").exists())
-    os.environ["DIRENV_FILE"] = str(fixture)
-    for line in fixture.read_text().splitlines():
-        name, value = line.removeprefix("export ").split("=", 1)
-        os.environ[name] = value
-    os.execvp(command[0], command)
+    root = Path.cwd().resolve()
+    fixture = next((p / ".envrc" for p in (root, *root.parents) if (p / ".envrc").exists()), None)
+    if fixture is not None:
+        exported = {"DIRENV_FILE": str(fixture)}
+        for line in fixture.read_text().splitlines():
+            if not line.strip():
+                continue
+            name, value = line.removeprefix("export ").split("=", 1)
+            exported[name] = value.strip('"')
+        print(json.dumps(exported))
 else:
     token = os.getenv("GH_TOKEN") or os.getenv("GITHUB_TOKEN")
-    login = {"dummy-personal": "alice", "dummy-client": "bob", None: "bob"}.get(token, "unknown")
+    config_dir = os.getenv("GH_CONFIG_DIR")
+    if token:
+        login = {"dummy-personal": "alice", "dummy-client": "bob"}.get(token, "unknown")
+    elif config_dir and (Path(config_dir) / "login").is_file():
+        login = (Path(config_dir) / "login").read_text().strip()
+    else:
+        login = "bob"
     with (tool.parent / "calls").open("a") as log:
         print(args[0], login, file=log)
     assert "GH_DEBUG" not in os.environ and "GITHUB_TOKEN" not in os.environ
@@ -402,6 +458,19 @@ class ScopedGitHubTests(unittest.TestCase):
         result, calls = self.invoke(client, "--env-dir", client)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(calls, [])
+
+    def test_gh_config_dir_scope_works_without_tokens(self):
+        cfg = self.home / "gh-client"
+        cfg.mkdir()
+        (cfg / "login").write_text("bob\n")
+        client = self.checkout("second", f'export GH_CONFIG_DIR="{cfg}"')
+        result, calls = self.invoke(client, GH_TOKEN="dummy-personal", GH_CONFIG_DIR="other")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls, ["api bob", "pr bob"])
+        (cfg / "login").write_text("alice\n")
+        result, calls = self.invoke(client)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, ["api alice"])
 
     @unittest.skipUnless(shutil.which("direnv"), "requires direnv")
     def test_real_direnv_with_isolated_approvals_and_ssh_and_gh_stubs(self):
