@@ -291,7 +291,7 @@ class AuditSkillsTests(unittest.TestCase):
 
     def test_shared_skill_markdown_links_resolve(self):
         skills = ROOT / SHARED
-        docs = (*skills.rglob("*"), skills.parent / "README.md", skills.parent / "backlog.md")
+        docs = (*skills.rglob("*"), skills.parent / "README.md")
         for doc in docs:
             if doc.suffix not in (".md", ".yaml") or not doc.is_file():
                 continue

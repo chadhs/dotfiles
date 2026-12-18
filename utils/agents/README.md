@@ -211,8 +211,6 @@ the dotfiles version explicitly.
 
 ## Reference
 
-The [workflow backlog](backlog.md) tracks what's planned.
-
 ### Audit this machine
 
 Say `audit skills` or, in Codex, `$manage-skills audit` for a read-only
