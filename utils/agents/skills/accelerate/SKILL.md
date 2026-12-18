@@ -29,10 +29,12 @@ reviewer selection, effort, and independence wherever those reviews apply.
 Acceleration alone never activates council.  Neither mode, its saved
 settings, nor an answer to swarm's model question changes a council
 reviewer's selection, model, or effort.  Only an explicit user choice for
-council or a reviewer changes a reviewer's model.  Reviewer effort follows
-the [council effort order](../council/SKILL.md#select-reviewers), where a
-story-wide effort also applies.  The default single review keeps story's
-reviewer rule: the implementing model unless the user names a review model.
+council or a council reviewer changes a council reviewer's model.  Council
+reviewer effort follows the [council effort order](../council/SKILL.md#select-reviewers),
+where a story-wide effort also applies.  The default single review keeps
+story's reviewer rule: the implementing model (or the active session's model
+for an existing PR without an implementation step) unless the user names a
+review model.
 
 ## Apply machine preferences
 
@@ -59,18 +61,21 @@ Leave accounts, billing arrangements, and saved settings unchanged.
 
 Prioritize correctness and completeness over cost and elapsed time.
 
-**Confirm models first.**  At the start of a swarm operation, before any
-work, resolve the model and effort for the work swarm controls: phases with
-no explicit user model or effort.  Required reviewers are never swarm work.
-Apply explicit choices, then saved `swarm` settings, field by field.  If the
-model, the effort, or both remain unset, ask once about whichever is unset,
-covering every later phase of the operation.  Skip the question when swarm
-controls no unset choice, such as `swarm the review` with council active.
+**Confirm models first.**  When swarm starts, before dispatching
+swarm-controlled work (keep work already in progress), resolve the model and
+effort field by field for each phase swarm covers: apply explicit user
+choices, then saved `swarm` settings.  Swarm controls only the fields still
+unset.  Required reviewers, default or council, are never swarm work.  In a
+review phase, swarm controls only the extra review assignments it adds.  If
+any controlled field is unset, ask one question covering all of them for
+every later swarm-controlled phase of the operation.  Phases outside swarm
+keep their own settings.  Skip the question when swarm controls no unset
+field, such as `swarm the review` adding nothing beyond the required reviewers.
 
-- Recommend the thread's current model.  For effort, recommend the thread's current reasoning level if the chosen model supports it, otherwise that model's default.  Say so if the runtime doesn't report the thread's level.
-- Offer the strongest suitable catalog model at maximum supported reasoning (GPT-6.3 Astra is an example), or the chosen model's maximum when only effort is unset.  Omit this option when it matches the recommendation.  Invite any other catalog choice.
+- Recommend the thread's current model.  For effort, recommend the thread's current reasoning level when the runtime reports it and the chosen model supports it, otherwise that model's default, and say which applies.  If the user picks a model without an effort, apply this rule without asking again.
+- Offer one alternative: the strongest suitable catalog model at maximum supported reasoning when both fields are unset (GPT-6.3 Astra is an example), the strongest suitable model with the set effort when only the model is unset, or the chosen model's maximum when only effort is unset.  Omit it when it matches the recommendation.  Invite any other catalog choice.
 - The answer is a swarm choice for this operation, including when swarm resumes after a phase in another mode.  It isn't a story-wide or council setting, and it expires with the operation.  Don't ask again during the operation; a later user choice replaces it.  Workers never ask.
-- In an unattended run (a scheduled task, delegated child, or headless run with no interactive user), fill only the unset choices with the thread's current model and reasoning level, or that model's default when the level isn't reported, and report the choice.
+- In an unattended run (a scheduled task, delegated child, or headless run with no interactive user), fill only the unset fields using the recommendation rule above, without asking, and report the choice.
 
 Define what proves success and start as many useful independent
 assignments as capacity allows.  Have specialists
