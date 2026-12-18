@@ -5,6 +5,10 @@ on:
     branches: [master]
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -59,9 +63,9 @@ jobs:
         with:
           python-version: '3.12'
       - name: Agent skills and native audit entry points
-        run: python -B -m unittest discover -s scripts/agents/tests -p 'test_*.py' -v
+        run: python -B scripts/tests/parallel_unittest.py scripts/agents/tests
       - name: GitHub CLI account isolation
-        run: python -IB -m unittest discover -s utils/agents/skills/git-host-auth/tests -v
+        run: python -IB scripts/tests/parallel_unittest.py utils/agents/skills/git-host-auth/tests
 
   editors:
     env:
