@@ -1,72 +1,313 @@
-# agent coding setup
+# Agent skills
 
-shared agent skills and how the desktop tools pick them up. OpenRouter in
-T3 Code goes through OpenCode; see
-[utils/t3-code/README.md](../t3-code/README.md).
+Ask in plain language or name a skill directly.  In Codex, try
+`$catch-up` or `$manage-skills audit`.  Each skill name below links to its
+instructions.  The [workflow backlog](backlog.md) tracks what's planned.
 
-## skills
+## Choose how a task runs
 
-shared skills live in `utils/agents/skills/`. `deploy.sh` merges them
-into `~/.agents/skills` as per-skill symlinks.
+Use [`accelerate`](skills/accelerate/SKILL.md) with any task, including
+another skill.  Say the mode before the task or switch mid-task.  In Codex,
+you can also use `$accelerate swarm` or `$accelerate zerg`.
 
-machine-only skills (company-specific, throwaways) go in
-`~/.agents/skills-local/`. re-run `deploy.sh` after adding one so it is
-linked into the merge dir. a local skill with the same name as a shared
-skill wins on that machine. deploy prunes its own stale links and preserves
-existing skill directories and third-party links.
+| Mode | Example request | How the agent works |
+| --- | --- | --- |
+| `swarm` | `swarm plan story ABC-123` | Prioritizes getting it right, even at higher cost.  Uses the strongest suitable models at maximum reasoning, explores alternatives in parallel, and checks conclusions independently. |
+| `zerg` | `zerg fix PR 42 locally` | Prioritizes finishing quickly.  Splits work into small parallel assignments and uses fast models with fast mode or priority service when available. |
 
-`scripts/doctor.sh` checks these links.
+Say `swarm it` or `zerg it` to switch for the rest of the current task
+without repeating your request or restarting completed work.  For example,
+start with `zerg full stop ABC-123`, then say `swarm the review`.  The agent
+returns to zerg after the review and still leaves the merge to you.
 
-### i-have-adhd
+Explicit limits like `use only Neon` or `at most three workers`
+take precedence.  Both preserve the council selection, account checks,
+and stopping point.  A plan stays read-only and a local fix stays local.
 
-[`i-have-adhd`](skills/i-have-adhd/SKILL.md) is vendored from
-[ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd/tree/24d22f783e57cb73c957848b588c6f651b6f9cd8/skills/i-have-adhd)
-at commit `24d22f783e57cb73c957848b588c6f651b6f9cd8`, with its MIT license.
-Local changes make it the default in every session: the description
-requires automatic use, the manual-only frontmatter flag is removed,
-and Codex's `allow_implicit_invocation` policy is enabled.
-An added precedence rule gives `i-have-adhd` priority for response
-structure and `unslop` priority for wording when both apply.
+Antigravity has a built-in `swarm`.  Say `accelerate using swarm` to select
+the dotfiles version explicitly.
 
-Say `stop adhd mode` or `normal mode` to disable it for the current
-session. New sessions start with it enabled again. The bundled Gemini
-command is an upstream reference; Antigravity loads `SKILL.md` directly
-from `~/.gemini/config/skills`.
+## Manage this machine
 
-## who loads what
+Use [`manage-skills`](skills/manage-skills/SKILL.md) to inspect the current
+installation, repair links, or change machine preferences.
 
-| tool | user-scope skills |
+| Request | What happens |
 | --- | --- |
-| Codex, Cursor, and their T3 threads | `~/.agents/skills` |
+| `audit skills` | Reports missing skills, conflicts, invalid settings, and availability by agent.  Read-only. |
+| `show skills` | Lists the skills, what they do, and the current council and acceleration preferences.  Read-only. |
+| `setup skills` | Audits the machine, repairs managed skill links, and audits again.  Keeps valid settings, local overrides, and third-party files.  A clean rerun needs no changes or prompts. |
+| `configure council` | Selects reviewers and reasoning levels for this machine.  Use `show council` to inspect them. |
+| `configure accelerate` | Sets swarm and zerg preferences for this machine.  Use `show accelerate` to inspect them. |
+
+See [installation](#installation) for the standalone commands, including
+how to bootstrap a machine where the skill is missing.
+
+## Check status and review work
+
+| Skill | Example request | What happens |
+| --- | --- | --- |
+| [`catch-up`](skills/catch-up/SKILL.md) | `catch me up on the export PR` | Summarizes decisions, progress, blockers, and one next step.  Works from the conversation alone and checks live state when available.  Read-only. |
+| [`council`](skills/council/SKILL.md) | `council review this diff` | Gets independent reviews from the selected models.  Use `council plan` for a proposal or `council fix` for local fixes and a second review.  Neither publishes changes. |
+
+## Choose a council for this machine
+
+Say `configure council` on each computer where you want a different council.
+For example, `configure council on this machine to use Astra high on Codex
+and Neon high on Antigravity only`.  Use `show council` to check the result.
+Setup never runs during deployment or a review.
+
+1. A roster named in a request or story applies just to that work.
+2. Otherwise, `~/.agents/council.json` (Windows `%USERPROFILE%\.agents\council.json`)
+   replaces the whole roster on this machine.  An omitted provider stays out.
+3. With no local file, the [shared defaults](skills/council/assets/defaults.json)
+   use GPT-6.3 Astra and Gemini 4 Neon, plus the latest stable Claude Opus
+   when a subscription is available.  There's no API billing fallback.
+
+For manual setup, run this from the checkout root.  Omit `--init` to
+display and validate the current roster.  On Windows use `py -3` in
+place of `python3`.
+
+```sh
+python3 -IB utils/agents/skills/council/scripts/roster.py --init
+```
+
+This creates a local copy without overwriting existing settings.  Edit
+the list to include at least two required models from different vendors.
+Use the runtime's provider instance ID for `provider`, the model maker for
+`vendor`, and the model ID for `model`.  Optional fields are `effort` and
+`optional`.  Keep credentials out of the file.  Invalid settings stop the
+review.  To resume following shared defaults, move the local file aside.
+
+## Choose acceleration preferences
+
+Try `configure accelerate so zerg uses fast mode with at most four workers`.
+You can choose a provider and model together, reasoning effort, fast mode,
+and a concurrent worker limit for either mode.  Use `show accelerate` to
+check the result.  The [configuration guide](skills/manage-skills/references/configuration.md)
+describes the JSON format for manual configuration.
+
+Explicit task settings take precedence over `~/.agents/accelerate.json`
+(Windows `%USERPROFILE%\.agents\accelerate.json`).  Unset options use the
+mode's automatic choices.  Acceleration leaves the council roster and
+review requirements intact.  Missing preference files are valid defaults.
+
+## Choose where a story stops
+
+Use [`story`](skills/story/SKILL.md) with an issue ID, URL, or the story
+already in the conversation.  In Codex you can also say
+`$story full stop ABC-123`.  The same commands work for GitLab merge requests.
+
+| Request | What the agent does | What you get |
+| --- | --- | --- |
+| `plan story ABC-123` | Reads the issue and code, recommends decisions, and asks about material choices.  Makes no changes. | A plan you can steer. |
+| `start story ABC-123` | Implements, verifies, publishes a draft, gets one private independent review, and fixes valid findings. | The draft opens for you, even if CI is pending.  No reviewer requests. |
+| `full stop ABC-123` | Works through council, fixes, CI, and required approvals.  Never merges, enables auto-merge, or enters a merge queue. | The ready PR opens for you to merge or queue. |
+| `full send ABC-123` | Follows the same review process, then merges the reviewed revision under repository rules. | The merged PR opens after confirmation. |
+
+For just a worktree, use `start story ABC-123, setup only`.  For changes to
+an approved plan, keep talking in the same thread.  For example, `keep the
+existing API and start story` uses that decision, and `take it to full stop`
+continues on the draft.  `full send, but leave the merge to me` means
+`full stop`.  A bare ticket mention or "looks good" doesn't raise autonomy.
+
+Choose models and effort by phase, for example `plan story ABC-123 with
+Astra high`, then `start story using Neon high for review`.  Preferences
+carry forward for that story until changed.  A story-wide effort includes
+council.  A story-wide model leaves the council roster intact.
+
+## Work on a PR
+
+Use [`pull-requests`](skills/pull-requests/SKILL.md) for GitHub PRs and
+GitLab MRs.  For an existing PR, give a number, a URL, or the current
+branch's PR.  In Codex, try `$pull-requests check PR 42`.
+
+| Request | What it authorizes | When it stops |
+| --- | --- | --- |
+| `draft PR` | Prepare a title and description in chat. | No push or publication. |
+| `open PR` | Publish a draft by default and verify it. | Open the PR for you.  `open PR 42` only opens the existing PR. |
+| `update PR 42` | Edit the existing description unless you specify other fields. | Verify the update without pushing code or changing draft status. |
+| `check PR 42` or `is PR 42 ready?` | Read-only status and blockers. | One update. |
+| `watch PR 42` | Read-only monitoring, even if CI fails. | The requested event or the first actionable update. |
+| `fix PR 42` | Fix current CI failures and review findings, verify, push, reply, resolve threads, and request eligible re-reviews. | One pass.  Preserve draft status and report new or pending work. |
+| `finish PR 42` | Run `full stop` on the existing PR.  Fix conflicts, CI failures, and review findings.  Repeat council, follow new feedback, and wait for approvals. | Open the PR for you to merge or queue, or report a genuine blocker. |
+| `full send PR 42` | Run the same readiness checks, then merge under repository rules. | Open the confirmed merged PR or report a blocker. |
+
+`address feedback` and `address PR feedback` still mean `fix PR`.
+`get this PR ready` and `babysit PR` mean `finish PR`.  Use `fix PR 42 locally` to stop
+before pushing or posting.  For CI alone, `fix PR 42, CI only` takes one
+pass and `finish PR 42, CI only` continues until green or blocked.
+
+**Ready for review** means the PR is out of draft.  **Ready to merge**
+requires current council evidence, passing required checks, resolved blockers,
+and required approvals.  **Ready to queue** means only queue-specific checks
+remain.  Neither `fix PR` nor `finish PR` merges, enables auto-merge, or
+enters the queue.
+
+PR and MR titles and descriptions both start with the ticket name when
+available.  If only the key is known, use that.  Without a ticket, lead
+with the change.  Keep the purpose and local verification easy to scan.
+Include screenshots or a short recording when they help reviewers judge
+the result.
+
+## Everyday skills
+
+Agents can discover these skills from their descriptions.  Name a skill
+directly when you want to make its use explicit.  `setup skills` leaves
+your personal and project instructions alone.
+
+| Skill | Example request | What it covers |
+| --- | --- | --- |
+| [`communication-style`](skills/communication-style/SKILL.md) | `draft a review comment in my voice` | Uses conventional casing for issues, documents, and PR descriptions.  Chat and comments are mostly lowercase.  Repository writing guidance takes priority for the content it covers.  Direct replies keep your usual style.  Drafts stay local unless you ask to send them. |
+| [`engineering-standards`](skills/engineering-standards/SKILL.md) | `fix the export bug and show me how to verify it` | Demonstrates a failing case before bug fixes, writes tests alongside features, and scales verification to risk.  Covers dependencies, functional code where practical, and small related fixes, with or without a ticket. |
+| [`git-host-auth`](skills/git-host-auth/SKILL.md) | `check which account would open this PR` | Uses path-based Git and SSH for both hosts, direnv for GitHub CLI, and the stored personal login for GitLab CLI.  Stops on an unverified account. |
+| [`no-coauthor`](skills/no-coauthor/SKILL.md) | `draft a commit message for this diff` | Omits AI bylines, generated footers, and session links from commits, PRs, MRs, and comments.  Preserves credit for named human collaborators. |
+
+Each checkout's existing Git and SSH settings apply to both hosts, including
+linked worktrees.  For GitHub, the [helper](skills/git-host-auth/scripts/scoped_gh.py)
+loads the approved direnv scope in a clean child process, matches the CLI
+login against the configured SSH key's account, and binds the command to
+the remote.  For GitLab, `glab` keeps using its stored personal login.
+Avoid native T3 host actions, including reads and watches, until they can
+verify the same identities.  If a tool requires incompatible authentication,
+stop the affected operation.  Check Antigravity's built-in `permissioned-github`
+restrictions before a push.  Never switch from SSH to HTTPS to get around
+a transport restriction.
+
+To check a GitHub checkout without reading or writing repository data,
+run the following from that checkout.  It contacts GitHub over SSH and
+checks the authenticated user.  See [GitHub usage](skills/git-host-auth/SKILL.md#github)
+for remote, credential directory, and PR options.
+
+```sh
+python3 -IB "$HOME/.agents/skills/git-host-auth/scripts/scoped_gh.py" -- check
+```
+
+`communication-style` combines the former `unslop` and `i-have-adhd` skills.
+Say `normal mode` or `stop adhd mode` to suspend the extra reply structure
+for the session.  Plain writing preferences still apply.  The reply guidance
+adapts [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd/tree/24d22f783e57cb73c957848b588c6f651b6f9cd8/skills/i-have-adhd)
+at commit `24d22f783e57cb73c957848b588c6f651b6f9cd8` and retains its
+[MIT license](skills/communication-style/LICENSE).
+
+## Installation
+
+### Audit this machine
+
+Say `audit skills` for a read-only report.  The detailed report previews
+pending skill link changes.  Ask the agent to run the
+audit again in a fresh session after changing skills.  The agent can compare
+its own skill list with the files on disk and flag missing capabilities,
+such as a runtime that can't delegate a council review.
+
+Run the audit from the dotfiles checkout, even before the skill is installed.
+
+| Platform | Summary | Include paths and descriptions |
+| --- | --- | --- |
+| macOS or Linux, including Omarchy | `sh scripts/doctor.sh --skills` | `sh scripts/doctor.sh --skills --details` |
+| [Windows 11](../../windows/README.md#agent-skill-audit) in PowerShell 7 | `.\windows\doctor.ps1 -Skills` | `.\windows\doctor.ps1 -Skills -Details` |
+
+Both entry points run the same Python 3 inventory and group agents with
+identical results into numbered columns.  PyYAML is optional.  macOS and
+Linux also check the three skill directories managed by `deploy.sh`.
+Windows checks the shared directory under `%USERPROFILE%\.agents\skills`,
+detected agents, and configured T3 providers.  It follows directory
+junctions and symlinks.  Run it in native Windows to check that profile.
+
+| Result | Meaning |
+| --- | --- |
+| `path` | A definition exists in a known search path.  Runtime loading and required tools still need confirmation. |
+| `missing`, `invalid`, or `conflict` | A managed skill is missing, a definition needs attention, or competing files share a name.  Check the reported paths and local overrides first. |
+| `off` or `?` | T3 explicitly disabled the provider, or its search paths couldn't be determined. |
+| `-` | A skill outside the shared and local sets wasn't found for this agent.  Tool-specific bundles are listed separately. |
+
+The command checks user-level directories and local T3 provider settings.
+Project overrides, remote profiles, and runtime-only plugins can change
+what a particular session sees.  The audit skips hidden backups and plugin
+caches.  It returns a nonzero status for detected problems and makes no
+repairs.  Run it locally before sharing the detailed output, which can
+contain private skill names, descriptions, and paths.
+
+### Install or repair skills only
+
+Keep shared skills in `utils/agents/skills/` and private or machine-specific
+skills in `~/.agents/skills-local/`.  When adding a shared skill, include its
+link, a sample request, and what it can change in this guide.
+
+Say `setup skills` after adding, renaming, or removing a skill.  You can
+also run the [manager](skills/manage-skills/scripts/manage.py) from the
+checkout root using Python 3 on macOS or Linux, including Omarchy.
+
+```sh
+python3 -IB -X utf8 utils/agents/skills/manage-skills/scripts/manage.py setup
+```
+
+On Windows 11, run this in native PowerShell.
+
+```powershell
+py -3 -IB -X utf8 .\utils\agents\skills\manage-skills\scripts\manage.py setup
+```
+
+Replace `setup` with `audit`, `show`, `show council`, or `show accelerate`
+for read-only checks.  Add `--details` to the inventory for paths and
+descriptions.  Use `configure council` or `configure accelerate` with JSON
+on standard input to explicitly save preferences.
+
+Setup uses the current checkout.  Pull updates separately.  It never
+runs the full [dotfiles installer](../../deploy.sh), installs packages,
+or changes Git or SSH settings.  It creates symlinks on macOS and Linux
+and directory junctions on Windows.  Local skills take precedence in
+`~/.agents/skills`.  Setup removes stale managed links and leaves real
+directories, foreign links, and custom search paths intact.  A nonzero
+exit means a conflict or other finding remains.  Inspect the final report
+before taking further action.
+
+## Test the agent scripts
+
+The [agent scripts](../../scripts/agents/) contain the shell helpers used
+by deployment and diagnostics.  Helpers used by individual skills stay
+inside those skills.  Run the shared tests and GitHub isolation tests
+from the dotfiles root using disposable profiles.
+
+```sh
+python3 -B -m unittest discover -s scripts/agents/tests
+python3 -IB -m unittest discover -s utils/agents/skills/git-host-auth/tests
+```
+
+## Who loads what
+
+| Tool | User-level skills |
+| --- | --- |
+| Codex | `~/.agents/skills` and `~/.codex/skills` |
+| Cursor | `~/.agents/skills`, `~/.cursor/skills`, and compatible Claude and Codex paths |
 | Claude Code, and T3 Claude threads | `~/.claude/skills` |
 | Antigravity, and T3 Antigravity threads | `~/.gemini/config/skills` (T3 symlinks its provider `config/skills` here) |
 | OpenCode, and T3 OpenCode threads | `~/.agents/skills`, `~/.claude/skills`, and `~/.config/opencode/skills` |
 | GitHub Copilot | `~/.agents/skills` and `~/.copilot/skills` |
-| Cursor Agent Skills under `~/.cursor/skills-cursor/` | Cursor only. T3 Claude threads never see them |
+| [Pi](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md) | `~/.agents/skills` and `~/.pi/agent/skills` |
+| Cursor built-ins | `~/.cursor/skills-cursor/` is specific to Cursor.  T3 Claude threads don't see these skills. |
 
 OpenCode's provider config is separate, but its
 [skill discovery](https://opencode.ai/docs/skills/) includes the shared
-directories. [Cursor](https://cursor.com/docs/skills) and
+directories.  [Cursor](https://cursor.com/docs/skills) and
 [Copilot](https://docs.github.com/en/copilot/concepts/agents/about-agent-skills)
 also discover `~/.agents/skills` directly.
 
-the same link rules apply on macOS and Omarchy.
+The skill manager uses the same layout on macOS, Omarchy, and Windows.
 
-- if `~/.claude/skills` or `~/.gemini/config/skills` is already a real directory,
-  deploy adds individual links alongside existing skills. Omarchy populates
-  these directories with package-managed skills such as `omarchy` and `diagnose-crash`.
-- if the skills path is missing or already a symlink, deploy links it to
-  `~/.agents/skills`.
+- For existing directories at `~/.claude/skills` or `~/.gemini/config/skills`,
+  deployment adds individual links alongside package-managed skills.
+- Missing directories link to `~/.agents/skills`.  Deployment preserves
+  custom symlinks, so check their targets if skills are missing.
 
-T3 supplies the Antigravity ACP runtime. The shared skills path works with
+T3 supplies the Antigravity ACP runtime.  The shared skills path works with
 that runtime even when the standalone Antigravity CLI is absent.
 
-project skills in an opened repo's `.claude/skills/` or `.agents/skills/`
-still load regardless of the user-scope layout.
+An open project's `.claude/skills/` or `.agents/skills/` can also supply
+skills independently of the user-level setup.
 
-## t3 code + openrouter
+## T3 Code and OpenRouter
 
-configure OpenRouter in OpenCode (`/connect`), then use **OpenCode
-threads** in T3. do not add a custom Claude provider or an isolated
-`CLAUDE_CONFIG_DIR` for this. full steps:
-[utils/t3-code/README.md](../t3-code/README.md).
+Configure OpenRouter in OpenCode with `/connect`, then use **OpenCode
+threads** in T3.  No custom Claude provider or isolated `CLAUDE_CONFIG_DIR`
+is needed.  See the [T3 Code setup guide](../t3-code/README.md).

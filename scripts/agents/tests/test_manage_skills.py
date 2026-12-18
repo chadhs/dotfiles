@@ -1,0 +1,238 @@
+"""Exercise the skill manager with a disposable checkout and user profile."""
+
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+if __package__:
+    from .test_audit_skills import ROOT, SHARED, WINDOWS, directory_link, remove_link, snapshot
+else:
+    from test_audit_skills import ROOT, SHARED, WINDOWS, directory_link, remove_link, snapshot
+
+
+class ManageSkillsTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="manage skills ")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.home = self.root / "test home café"
+        self.home.mkdir()
+        self.shared = self.root / "source checkout" / SHARED
+        shutil.copytree(ROOT / SHARED, self.shared, ignore=shutil.ignore_patterns("__pycache__"))
+        self.manager = self.shared / "manage-skills/scripts/manage.py"
+        self.local = self.home / ".agents/skills-local"
+        self.merged = self.home / ".agents/skills"
+        self.claude = self.home / ".claude/skills"
+        self.gemini = self.home / ".gemini/config/skills"
+        self.targets = (self.merged, self.claude, self.gemini)
+        self.env = dict(HOME=str(self.home), USERPROFILE=str(self.home), TMPDIR=str(self.root),
+                        XDG_CONFIG_HOME=str(self.home / ".config"), PATH=str(self.root / "empty-bin"))
+        if WINDOWS:
+            self.env.update(HOME=str(self.root / "wrong home"), TEMP=str(self.root), TMP=str(self.root))
+            for key in ("SystemRoot", "PATHEXT", "WINDIR", "COMSPEC"):
+                if key in os.environ:
+                    self.env[key] = os.environ[key]
+
+    def manage(self, command, *options, success=True, unchanged=False):
+        before = snapshot(self.root) if unchanged or command in ("audit", "show") else None
+        result = subprocess.run([sys.executable, "-IB", "-X", "utf8", self.manager, command, *options],
+                                env=self.env, cwd=self.root, stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", timeout=30)
+        self.assertNotIn("Traceback", result.stdout)
+        self.assertEqual(result.returncode == 0, success, result.stdout)
+        if before is not None:
+            # Include directory and link mtimes to catch repairs that rewrite correct links.
+            self.assertEqual(before, snapshot(self.root))
+        return result.stdout
+
+    @staticmethod
+    def skill(root, name):
+        folder = root / name
+        folder.mkdir(parents=True)
+        (folder / "SKILL.md").write_text(
+            f"---\nname: {name}\ndescription: Test skill\n---\n\nFixture instructions.\n",
+            encoding="utf-8")
+        return folder
+
+    def assert_installed(self, source):
+        for target in self.targets:
+            self.assertTrue((target / source.name).samefile(source), target / source.name)
+
+    def test_bootstrap_audit_and_second_setup(self):
+        self.assertIn("manage-skills", self.manage("audit", success=False))
+        self.manage("setup")
+        for definition in self.shared.glob("*/SKILL.md"):
+            self.assert_installed(definition.parent)
+        for mirror in (self.claude, self.gemini):
+            self.assertTrue(mirror.samefile(self.merged))
+        self.manage("audit")
+        self.manage("setup", unchanged=True)
+
+    def test_only_skill_directories_change_on_setup(self):
+        for folder in (*self.targets, self.home / ".pi/agent", self.home / ".config/opencode"):
+            folder.mkdir(parents=True)
+        for name in (".codex/AGENTS.md", ".gemini/GEMINI.md", ".cursor/rules/personal.mdc"):
+            path = self.home / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"# Private notes\r\n")
+        (self.merged.parent / "accelerate.json").write_bytes(b'{"zerg": {"max_workers": 2}}\n')
+
+        def outside_skills():
+            roots = [target.relative_to(self.home) for target in self.targets]
+            return {path: state for path, state in snapshot(self.home).items()
+                    if not any(path == root or root in path.parents for root in roots)}
+
+        before = outside_skills()
+        self.manage("audit", success=False)
+        self.manage("show", success=False)
+        self.manage("setup")
+        self.assertEqual(outside_skills(), before)
+        self.manage("audit")
+        self.manage("show")
+        self.manage("setup", unchanged=True)
+
+    def test_audit_distinguishes_built_in_overlap_from_installation_errors(self):
+        self.manage("setup")
+        profile = self.home / ".t3/userdata/providers/antigravity/active"
+        for name in ("permissioned-github", "no-coauthor"):
+            self.skill(profile / "antigravity-acp/builtin/skills", name)
+        (profile / "config").mkdir()
+        directory_link(profile / "config/skills", self.gemini)
+        report = self.manage("audit", "--details")
+        self.assertIn("permissioned-github", report)
+        self.assertRegex(report, r"Name overlap: no-coauthor .*Antigravity built-in.*shared")
+        self.manage("setup", unchanged=True)
+
+    def test_show_and_setup_preserve_machine_choices(self):
+        self.merged.parent.mkdir()
+        roster = {"reviewers": [{"provider": "router", "vendor": v, "model": f"review-{v}"}
+                                for v in ("a", "b")]}
+        modes = {"swarm": {"provider": "router", "model": "parallel-model", "max_workers": 3},
+                 "zerg": {}}
+        for name, value in (("council", roster), ("accelerate", modes)):
+            (self.merged.parent / f"{name}.json").write_text(json.dumps(value), encoding="utf-8")
+        settings = snapshot(self.merged.parent)
+        self.manage("setup")
+        after = snapshot(self.merged.parent)
+        for key, value in settings.items():
+            self.assertEqual(after[key], value)
+        report = self.manage("show")
+        for model in ("review-a", "review-b", "parallel-model"):
+            self.assertIn(model, report)
+        self.manage("setup", unchanged=True)
+
+    def test_local_skill_and_override_removal(self):
+        for target in self.targets:
+            target.mkdir(parents=True)
+        self.manage("setup")
+        override = self.skill(self.local, "story")
+        private = self.skill(self.local, "private")
+        self.manage("setup")
+        self.assert_installed(override)
+        self.assert_installed(private)
+        self.manage("setup", unchanged=True)
+        shutil.rmtree(override)
+        shutil.rmtree(private)
+        self.manage("setup")
+        self.assert_installed(self.shared / "story")
+        for target in self.targets:
+            self.assertFalse(os.path.lexists(target / "private"))
+
+    def test_replace_obsolete_managed_links_and_repair_missing_or_wrong_targets(self):
+        for target in self.targets:
+            target.mkdir(parents=True)
+        for name in ("audit-skills", "setup-skills"):
+            retired = self.shared / name
+            retired.mkdir()
+            for target in self.targets:
+                directory_link(target / name, retired)
+            retired.rmdir()
+        directory_link(self.merged / "story", self.shared / "council")
+        self.manage("setup")
+        self.assert_installed(self.shared / "story")
+        self.assert_installed(self.manager.parents[1])
+        for target in self.targets:
+            for name in ("audit-skills", "setup-skills"):
+                self.assertFalse(os.path.lexists(target / name))
+        remove_link(self.claude / "story")
+        self.manage("audit", success=False)
+        self.manage("setup")
+        self.assert_installed(self.shared / "story")
+        self.manage("setup", unchanged=True)
+
+    def test_real_directory_and_third_party_link_win_conflicts(self):
+        real = self.skill(self.merged, "story")
+        package = self.skill(self.root / "package", "council")
+        self.claude.mkdir(parents=True)
+        link = self.claude / "council"
+        directory_link(link, package)
+        before = snapshot(real), snapshot(package), os.readlink(link)
+        report = self.manage("setup", success=False)
+        self.assertIn("story", report)
+        self.assertIn("council", report)
+        self.assertEqual(before, (snapshot(real), snapshot(package), os.readlink(link)))
+
+    def assert_custom_root_preserved(self, target):
+        foreign = self.root / "foreign skills"
+        self.skill(foreign, "third-party")
+        target.parent.mkdir(parents=True)
+        directory_link(target, foreign)
+        before = snapshot(foreign), os.readlink(target)
+        self.manage("setup", success=False)
+        self.assertEqual(before, (snapshot(foreign), os.readlink(target)))
+
+    def test_custom_consumer_root_is_never_replaced_or_written_through(self):
+        self.assert_custom_root_preserved(self.claude)
+
+    def test_custom_merge_root_is_never_replaced_or_written_through(self):
+        self.assert_custom_root_preserved(self.merged)
+
+    def test_malformed_source_preserves_working_definition(self):
+        self.manage("setup")
+        invalid = self.local / "story"
+        invalid.mkdir(parents=True)
+        (invalid / "SKILL.md").write_text("missing frontmatter", encoding="utf-8")
+        before = snapshot(invalid)
+        report = self.manage("setup", success=False)
+        self.assertIn("story", report)
+        self.assertEqual(before, snapshot(invalid))
+        self.assert_installed(self.shared / "story")
+
+    def test_local_alias_back_to_installed_entry_cannot_create_a_cycle(self):
+        self.manage("setup")
+        self.local.mkdir(exist_ok=True)
+        directory_link(self.local / "story", self.merged / "story")
+        self.manage("setup", success=False)
+        self.assert_installed(self.shared / "story")
+
+    def test_blocked_local_override_never_redirects_working_mirrors(self):
+        for target in self.targets:
+            target.mkdir(parents=True)
+        self.manage("setup")
+        remove_link(self.merged / "story")
+        (self.merged / "story").write_text("protected", encoding="utf-8")
+        self.skill(self.local, "story")
+        self.manage("setup", success=False)
+        self.assertEqual((self.merged / "story").read_text(encoding="utf-8"), "protected")
+        for mirror in (self.claude, self.gemini):
+            self.assertTrue((mirror / "story").samefile(self.shared / "story"))
+
+    def test_malformed_preferences_are_preserved_and_not_printed(self):
+        self.manage("setup")
+        for name in ("council", "accelerate"):
+            path = self.merged.parent / f"{name}.json"
+            path.write_text('{"secret": "do-not-print"}', encoding="utf-8")
+            for action in ("audit", "show", "setup"):
+                result = self.manage(action, success=False, unchanged=True)
+                self.assertIn(name, result)
+                self.assertNotIn("do-not-print", result)
+            path.unlink()
+
+
+if __name__ == "__main__":
+    unittest.main()

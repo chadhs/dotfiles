@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: shellcheck (sh scripts)
         # weekly-update.sh is zsh; shellcheck only supports sh/bash/dash/ksh
-        run: shellcheck -x deploy.sh scripts/bootstrap-mac.sh scripts/macos-defaults.sh scripts/doctor.sh scripts/profile.sh scripts/tests/*.sh utils/git-hooks/_delegate utils/git-hooks/commit-msg
+        run: shellcheck -x deploy.sh scripts/bootstrap-mac.sh scripts/macos-defaults.sh scripts/doctor.sh scripts/profile.sh scripts/agents/*.sh scripts/tests/*.sh utils/git-hooks/_delegate utils/git-hooks/commit-msg
       - name: deployment, Git hooks and SSH defaults
         run: |
           sh scripts/tests/deploy.sh
@@ -38,7 +38,7 @@ jobs:
       - name: syntax check (sh scripts)
         run: |
           sh -n deploy.sh
-          for f in scripts/*.sh; do sh -n "$f"; done
+          for f in scripts/*.sh scripts/agents/*.sh; do sh -n "$f"; done
       - name: Zsh syntax and Omarchy shortcuts
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq zsh lua5.4
@@ -46,6 +46,22 @@ jobs:
           zsh -n shells/sh_aliases
           lua5.4 scripts/tests/super-w.lua
           lua5.4 scripts/tests/super-q.lua
+
+  agent-skills:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Agent skills and native audit entry points
+        run: python -B -m unittest discover -s scripts/agents/tests -p 'test_*.py' -v
+      - name: GitHub CLI account isolation
+        run: python -IB -m unittest discover -s utils/agents/skills/git-host-auth/tests -v
 
   editors:
     env:

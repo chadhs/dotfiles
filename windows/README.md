@@ -1,7 +1,8 @@
-# Native Windows editors
+# Native Windows editors and agent diagnostics
 
 Run `windows/deploy.ps1` in PowerShell 7 to use the shared Neovim and Emacs
-configuration on Windows 11. WSL is not required.
+configuration on Windows 11.  For a read-only [agent skill audit](#agent-skill-audit),
+run `.\windows\doctor.ps1 -Skills`.  Neither command requires WSL.
 
 Editor settings, packages, language configuration, keybindings, and Solarized
 themes remain under `editors/`. The small adapters in `windows/nvim/` and
@@ -65,6 +66,42 @@ For rollback, close the editor and restore the reported backup to its original
 path. Remove only the Neovim junction itself, not its contents. Emacs rollback
 replaces only the generated `init.el`; its package and state directories remain
 local. The scripts do not uninstall applications.
+
+## Agent skill audit
+
+From the checkout root on Windows 11, run either command in PowerShell 7
+with native Python 3 on PATH (`python` or `py`).  The audit runs independently
+of the editor checks.  You can use it before installing the editors.
+
+```powershell
+.\windows\doctor.ps1 -Skills
+.\windows\doctor.ps1 -Skills -Details
+```
+
+With only the Windows Python launcher, run the detailed report directly.
+
+```powershell
+py -3 -IB -X utf8 .\utils\agents\skills\manage-skills\scripts\manage.py audit --details
+```
+
+The [audit](../utils/agents/README.md#audit-this-machine) checks shared skills
+against the native Windows profile, including machine-local overrides,
+directory junctions, symlinks, and T3 provider settings.  A nonzero exit
+indicates findings or a command error.  The audit makes no repairs.
+`windows/deploy.ps1` manages editors only, so a fresh checkout can report
+skills that haven't been linked yet.  Running in WSL audits the Linux
+profile instead.
+
+### Install or repair agent skills
+
+Run the [skill manager](../utils/agents/README.md#install-or-repair-skills-only)
+separately to create or repair managed directory junctions in this Windows
+profile.  Setup uses the current checkout, preserves machine-local overrides,
+and audits the result.  Repeat it after adding, renaming, or removing skills.
+
+```powershell
+py -3 -IB -X utf8 .\utils\agents\skills\manage-skills\scripts\manage.py setup
+```
 
 ## What deployment changes
 

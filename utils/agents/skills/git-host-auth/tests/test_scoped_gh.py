@@ -1,0 +1,306 @@
+"""Exercise the helper in disposable Git checkouts with no network or real logins."""
+
+import importlib.util
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+
+HELPER = Path(__file__).resolve().parents[1] / "scripts/scoped_gh.py"
+SPEC = importlib.util.spec_from_file_location("scoped_gh", HELPER)
+scoped = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(scoped)
+
+
+class ScopeTests(unittest.TestCase):
+    """Platform-independent checks require no external tools."""
+
+    def test_environment_is_private_and_keeps_loader_config(self):
+        inherited = dict(DIRENV_CONFIG="profile", PATH="bin", DIRENV_DIFF="stale", GH_DEBUG="api",
+                         GH_CONFIG_DIR="foreign", GH_TOKEN="foreign", GITHUB_TOKEN="foreign",
+                         GH_HOST="other", GITLAB_TOKEN="other", BASH_ENV="other")
+        self.assertEqual(scoped.clean_environment(inherited), {"PATH": "bin", "DIRENV_CONFIG": "profile"})
+        self.assertEqual(inherited["GH_TOKEN"], "foreign")
+        for key in ("GIT_DIR", "GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM", "GIT_SSH_COMMAND",
+                    "GIT_SSH_VARIANT", "GIT_CONFIG_COUNT", "GIT_WORK_TREE"):
+            with self.subTest(key=key), self.assertRaises(scoped.ScopeError):
+                scoped.clean_environment({key: "override"})
+
+    def test_remote_formats_and_unusable_destinations(self):
+        for url in ("git@alias:org/name.git", "https://alias/org/name", "ssh://git@alias/org/name.git"):
+            self.assertEqual(scoped.remote_target(url), ("alias", None, "org/name"))
+        for url in ("file:///tmp/project", "https://dummy@host/owner/repo", "git@alias:../name",
+                    "git@one:org/name\ngit@two:org/name"):
+            with self.subTest(url=url), self.assertRaises(scoped.ScopeError):
+                scoped.remote_target(url)
+
+    def test_host_and_repository_are_bound_for_writes_and_reads(self):
+        create = ["pr", "create", "--head", "fix", "--base", "main", "--draft", "--body-file", "-"]
+        self.assertEqual(scoped.bind_command(create, "github.com", "one/two"),
+                         create + ["--repo", "github.com/one/two"])
+        api = ["api", "repos/{owner}/{repo}/pulls/42/comments", "--paginate"]
+        self.assertEqual(scoped.bind_command(api, "git.example.org", "one/two"),
+                         ["api", "repos/one/two/pulls/42/comments", "--hostname", "git.example.org", "--paginate"])
+        for args in ("pr view 42 --repo=someone/else", "pr view 42 -Rother/repo", "pr view 42 --web",
+                     "pr view https://github.com/someone/else/pull/42", "api repos/other/repo",
+                     "api repos/one/two/../else", "api repos/one/two --hostname elsewhere",
+                     "api repos/one/two -H test", "api graphql", "auth token", "auth switch",
+                     "pr create --base main", "config set alias"):
+            with self.subTest(args=args), self.assertRaises(scoped.ScopeError):
+                scoped.bind_command(args.split(), "github.com", "one/two")
+
+    def test_enterprise_and_public_token_scopes_are_separate(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(scoped, "probe") as probe:
+            scope = Path(tmp).resolve()
+            probe.return_value.stdout = json.dumps([str(scope / ".envrc"), "", "", "", "enterprise"])
+            self.assertEqual(scoped.load_token({}, scope, "git.example.org", explicit=True),
+                             ("GH_ENTERPRISE_TOKEN", "enterprise"))
+            with self.assertRaises(scoped.ScopeError):
+                scoped.load_token({}, scope, "github.com", explicit=True)
+
+    def test_thread_resolution_requires_a_current_resolvable_thread_on_that_pr(self):
+        query = scoped.bind_command(["resolve-thread", "42", "thread-1"], "github.com", "one/two")
+        for field in ("owner=one", "name=two", "number=42", "--paginate", "--slurp"):
+            self.assertIn(field, query)
+        thread = {"id": "thread-1", "viewerCanResolve": True, "isResolved": False}
+        pr = {"reviewThreads": {"nodes": [thread]}}
+        pages = [{"data": {"repository": {"pullRequest": pr}}}]
+        command = scoped.resolve_command(pages, "thread-1", "github.com")
+        self.assertIn("id=thread-1", command)
+        with self.assertRaises(scoped.ScopeError):
+            scoped.resolve_command(pages, "other", "github.com")
+        for changes in ({"isResolved": True}, {"isResolved": False, "viewerCanResolve": False}):
+            thread.update(changes)
+            with self.assertRaises(scoped.ScopeError):
+                scoped.resolve_command(pages, "thread-1", "github.com")
+
+    def test_ambiguous_ssh_or_wrong_host_stops_before_login(self):
+        for config in (b"hostname other.example.org\nidentityfile one", b"hostname github.com\n"
+                       b"identityfile one\nidentityfile two", b"hostname github.com"):
+            with self.subTest(config=config), patch.object(scoped, "ssh_options", return_value=[]), \
+                    patch.object(scoped, "probe") as probe:
+                probe.return_value.stdout = b"user git\nidentitiesonly yes\n" + config
+                with self.assertRaises(scoped.ScopeError):
+                    scoped.ssh_login({}, "alias", None, "github.com")
+                probe.assert_called_once()
+
+# The SSH account depends only on Git's selected key.  GitHub CLI chooses
+# its login independently, including a working global login when no token
+# is present.  Log even an attempted fallback, without recording tokens.
+STUB = r'''#!/usr/bin/env python3
+import os
+from pathlib import Path
+import sys
+
+tool = Path(__file__)
+args = sys.argv[1:]
+if tool.name == "ssh":
+    key = Path(args[args.index("-i") + 1])
+    login = {"first": "alice", "second": "bob"}[key.name]
+    if "-G" in args:
+        print("hostname github.com\nuser git\nport 22\nidentitiesonly yes")
+        print("identityfile", key)
+    else:
+        assert "-T" in args
+        assert all(flag in args for flag in ("BatchMode=yes", "StrictHostKeyChecking=yes",
+                                              "ControlPath=none", "ControlMaster=no"))
+        print(f"Hi {login}! You've successfully authenticated, but GitHub does not provide shell access.",
+              file=sys.stderr)
+        sys.exit(1)
+elif tool.name == "direnv":
+    operation, start, *command = args
+    assert operation == "exec"
+    for name in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
+                 "GH_HOST", "GH_REPO", "DIRENV_DIFF"):
+        assert name not in os.environ, name
+    root = Path(start).resolve()
+    fixture = next(p / ".envrc" for p in (root, *root.parents) if (p / ".envrc").exists())
+    os.environ["DIRENV_FILE"] = str(fixture)
+    for line in fixture.read_text().splitlines():
+        name, value = line.removeprefix("export ").split("=", 1)
+        os.environ[name] = value
+    os.execvp(command[0], command)
+else:
+    token = os.getenv("GH_TOKEN") or os.getenv("GITHUB_TOKEN")
+    login = {"dummy-personal": "alice", "dummy-client": "bob", None: "bob"}.get(token, "unknown")
+    with (tool.parent / "calls").open("a") as log:
+        print(args[0], login, file=log)
+    assert "GH_DEBUG" not in os.environ and "GITHUB_TOKEN" not in os.environ
+    assert os.environ.get("GH_PROMPT_DISABLED") == "1"
+    assert os.environ.get("GH_CONFIG_DIR") != "other"
+    if args[0] == "api" and "user" in args:
+        assert "user" in args and ".login" in args
+        assert args[args.index("--hostname") + 1] == "github.com"
+        print(login)
+    elif args[0] == "api":
+        assert args[1:] == ["repos/shared/project/pulls/42/comments", "--hostname", "github.com", "--paginate"]
+        print("[]")
+    else:
+        assert args[:3] in (["pr", "view", "42"], ["pr", "comment", "42"])
+        repo = args[args.index("--repo") + 1] if "--repo" in args else os.getenv("GH_REPO")
+        assert repo == "github.com/shared/project"
+        print(Path.cwd())
+        if (tool.parent / "fail").exists():
+            print(token, file=sys.stderr)
+            sys.exit(23)
+'''
+
+
+@unittest.skipUnless(os.name == "posix" and shutil.which("git"), "POSIX executable fixtures and Git")
+class ScopedGitHubTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name).resolve()
+        self.bin = self.home / "bin"
+        self.bin.mkdir()
+        self.calls = self.bin / "calls"
+        self.env = {"HOME": str(self.home), "GIT_CONFIG_NOSYSTEM": "1", "PATH": str(self.bin)}
+        (self.bin / "git").symlink_to(shutil.which("git"))
+        (self.bin / "python3").symlink_to(sys.executable)
+        for name in ("ssh", "direnv", "gh"):
+            stub = self.bin / name
+            stub.write_text(STUB)
+            stub.chmod(0o700)
+
+    def git(self, cwd, *args):
+        subprocess.run(["git", *args], cwd=cwd, env=self.env, check=True,
+                       capture_output=True, text=True, timeout=10)
+
+    def checkout(self, key, exports):
+        scope = self.home / key
+        repo = scope / "project"
+        repo.mkdir(parents=True)
+        (scope / ".envrc").write_text(exports)
+        identity = self.home / ".ssh" / key
+        identity.parent.mkdir(exist_ok=True)
+        identity.touch(mode=0o600)
+        config = scope / "profile"
+        self.git(scope, "config", "--file", config, "core.sshCommand",
+                 f"ssh -o IdentitiesOnly=yes -i {shlex.quote(str(identity))}")
+        self.git(scope, "config", "--global", f"includeIf.gitdir:{scope}/.path", config)
+        self.git(repo, "init", "-b", "main")
+        self.git(repo, "remote", "add", "origin", "git@github.com:shared/project.git")
+        return repo
+
+    def invoke(self, cwd, *options, command=("pr", "view", "42"), **inherited):
+        self.calls.write_text("")
+        result = subprocess.run(
+            [sys.executable, "-IB", HELPER, *options, "--", *command],
+            cwd=cwd, env={**self.env, **inherited}, input="", capture_output=True,
+            text=True, timeout=15,
+        )
+        self.assertNotIn("dummy-", result.stdout + result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        return result, self.calls.read_text().splitlines()
+
+    def test_path_selects_identity_even_with_inherited_personal_token(self):
+        personal = self.checkout("first", "export GH_TOKEN=dummy-personal")
+        client = self.checkout("second", "export GITHUB_TOKEN=dummy-client")
+        result, calls = self.invoke(personal)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls, ["api alice", "pr alice"])
+        result, calls = self.invoke(client, GH_TOKEN="dummy-personal", GITHUB_TOKEN="dummy-personal",
+                                    GH_ENTERPRISE_TOKEN="dummy-other", GITHUB_ENTERPRISE_TOKEN="dummy-other",
+                                    GH_HOST="other.invalid", GH_REPO="other/repo", DIRENV_DIFF="stale",
+                                    GH_DEBUG="api", GH_CONFIG_DIR="other")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls, ["api bob", "pr bob"])
+
+    def test_missing_or_conflicting_tokens_never_reach_cli(self):
+        client = self.checkout("second", "")
+        for exports in ("", "export GITHUB_TOKEN=", "export GH_TOKEN=dummy-client\nexport GITHUB_TOKEN=dummy-personal"):
+            with self.subTest(exports=exports):
+                (client.parent / ".envrc").write_text(exports)
+                result, calls = self.invoke(client)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(calls, [])
+
+    def test_wrong_login_stops_before_repository_access(self):
+        client = self.checkout("second", "export GH_TOKEN=dummy-personal")
+        result, calls = self.invoke(client)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, ["api alice"])
+
+    def test_read_and_write_each_require_a_fresh_login(self):
+        client = self.checkout("second", "export GITHUB_TOKEN=dummy-client")
+        result, calls = self.invoke(client, command=["api", "repos/{owner}/{repo}/pulls/42/comments", "--paginate"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "[]")
+        self.assertEqual(calls, ["api bob", "api bob"])
+        comment = ["pr", "comment", "42", "--body", "Sample"]
+        result, calls = self.invoke(client, command=comment)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls, ["api bob", "pr bob"])
+        (client.parent / ".envrc").write_text("export GH_TOKEN=dummy-personal")
+        result, calls = self.invoke(client, command=comment)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, ["api alice"])
+
+    def test_linked_worktree_uses_primary_environment_and_keeps_its_cwd(self):
+        client = self.checkout("second", "export GITHUB_TOKEN=dummy-client")
+        self.git(client, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                 "commit", "--allow-empty", "-m", "base")
+        linked = self.home / "outside" / "review"
+        self.git(client, "worktree", "add", "--detach", linked)
+        (linked.parent / ".envrc").write_text("export GH_TOKEN=dummy-personal")
+        result, calls = self.invoke(linked)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(calls, ["api bob", "pr bob"])
+        self.assertIn(str(linked), result.stdout)
+
+    def test_host_command_failure_propagates_without_retry(self):
+        client = self.checkout("second", "export GITHUB_TOKEN=dummy-client")
+        (self.bin / "fail").touch()
+        result, calls = self.invoke(client, "--env-dir", client.parent)
+        self.assertEqual(result.returncode, 23, result.stderr)
+        self.assertEqual(calls, ["api bob", "pr bob"])
+        self.assertIn("[redacted]", result.stderr)
+
+    def test_check_only_and_untrusted_local_override(self):
+        client = self.checkout("second", "export GITHUB_TOKEN=dummy-client")
+        result, calls = self.invoke(client, command=["check"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("bob", result.stdout)
+        self.assertEqual(calls, ["api bob"])
+        self.git(client, "config", "--local", "core.sshCommand", "ssh -i /another/key")
+        result, calls = self.invoke(client)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, [])
+
+    def test_explicit_scope_never_falls_back_to_a_parent(self):
+        client = self.checkout("second", "export GITHUB_TOKEN=dummy-client")
+        (client / ".env").write_text("OTHER=value")
+        result, calls = self.invoke(client, "--env-dir", client)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(calls, [])
+
+    @unittest.skipUnless(shutil.which("direnv"), "requires direnv")
+    def test_real_direnv_with_isolated_approvals_and_ssh_and_gh_stubs(self):
+        client = self.checkout("second", "export GITHUB_TOKEN=dummy-client")
+        loader = self.bin / "direnv"
+        loader.unlink()
+        loader.symlink_to(shutil.which("direnv"))
+        self.env["PATH"] += os.pathsep + os.defpath
+        self.env["DIRENV_CONFIG"] = str(self.home)
+        for name in (".envrc", ".env"):
+            with self.subTest(name=name):
+                target = client.parent / name
+                if name == ".env":
+                    (client.parent / ".envrc").rename(target)
+                (self.home / "direnv.toml").write_text(
+                    "[global]\nload_dotenv = true\n[whitelist]\nexact = " + json.dumps([str(target)]) + "\n")
+                result, calls = self.invoke(client, GH_TOKEN="dummy-personal", DIRENV_DIFF="stale")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(calls, ["api bob", "pr bob"])
+
+
+if __name__ == "__main__":
+    unittest.main()

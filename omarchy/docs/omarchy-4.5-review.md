@@ -68,7 +68,7 @@ monitor require only when absent, making a backup first. It leaves DisplayCAL
 and game rules alone and refuses unknown entrypoint shapes. Deploy invokes it
 on Arch. The entrypoint is machine-local, not an untouched stock template.
 
-`scripts/omarchy-retire-usage.sh` removes only known dotfiles-owned usage
+`scripts/agents/omarchy-retire-usage.sh` removes only known dotfiles-owned usage
 links/units, after checking packaged collectors exist. It does not remove
 unrelated files. Deploy invokes it to avoid leaving old services on machines
 upgrading these dotfiles.

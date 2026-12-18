@@ -17,11 +17,11 @@ Commits, commit messages, PR/MR descriptions, and PR/MR comments carry no trace 
 ## Applying it
 
 1. **New commits**: write the message with no trailer beyond real `Co-Authored-By:` lines for actual human collaborators the user names. Do not add one for the agent.
-2. **New PRs/MRs**: no footer, badge, or line crediting the tool. `git-host-auth` and `start-story` still apply for the rest of the workflow; this only strips the attribution.
-3. **Existing commits not yet pushed to a shared branch, or pushed only to the user's own fork**: if one carries a leftover trailer, amend it out rather than leaving it. Force-push only that branch, and only after confirming it is not a shared/protected branch (main, or one others are already based on).
+2. **New PRs/MRs.** Omit tool footers, badges, and credit lines.  Follow [pull-requests](../pull-requests/SKILL.md) within the user's authorized scope.
+3. **Existing personal commits.** Flag leftover trailers.  Only amend or force-push with separate authorization to rewrite that history, after confirming the branch is personal and unprotected.
 4. **Existing commits already on a shared/protected branch**: do not rewrite history to strip it; flag it to the user instead and let them decide.
 5. If a host or template auto-inserts an attribution footer (e.g. a PR template with a bot-added badge), remove it from the body before creating, not after.
 
 ## Why
 
-Personal preference: commits and PRs are attributed to the user, full stop, with no tool byline in the history.
+Attribute commits and PRs to the user without a tool byline.

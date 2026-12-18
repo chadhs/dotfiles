@@ -462,7 +462,7 @@ provider. Claude is enabled.
 
 Use `omarchy agent usage-update codex opencode` for an explicit refresh.
 The panel manages ordinary refreshes. Do not reinstall the retired timers or
-path watchers. `scripts/omarchy-retire-usage.sh` removes only known dotfiles
+path watchers. `scripts/agents/omarchy-retire-usage.sh` removes only known dotfiles
 links and units on older installations; deploy invokes it after confirming
 that the packaged collectors exist. Old Go records move outside the panel's
 watch directory into the local backup directory.

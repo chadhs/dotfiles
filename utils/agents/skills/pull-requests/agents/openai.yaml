@@ -1,0 +1,7 @@
+interface:
+  display_name: "Pull Requests"
+  short_description: "Draft, publish, check, watch, fix, or finish a PR or MR"
+  default_prompt: "Use $pull-requests to check this PR and summarize any blockers without making changes."
+
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,350 @@
+"""Read-only skill inventory for doctor.sh and doctor.ps1. Never run a scanned skill."""
+
+import argparse
+from collections import defaultdict
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+
+try:
+    import yaml
+except ImportError:
+    yaml = None
+
+HOME = Path.home()
+SHARED = Path(__file__).resolve().parents[2]
+LOCAL = HOME / ".agents/skills-local"
+MERGED = HOME / ".agents/skills"
+CLAUDE = HOME / ".claude/skills"
+AGY = HOME / ".gemini/config/skills"
+T3 = HOME / ".t3/userdata"
+
+
+def display(path):
+    try:
+        return "~/" + path.relative_to(HOME).as_posix()
+    except ValueError:
+        return path.as_posix()
+
+
+def is_link(path):
+    """Include Windows directory junctions, even if the target is gone."""
+    if os.name != "nt":
+        return path.is_symlink()
+    try:
+        return path.lstat().st_reparse_tag in (
+            stat.IO_REPARSE_TAG_SYMLINK, stat.IO_REPARSE_TAG_MOUNT_POINT)
+    except OSError:
+        return False
+
+
+def setting(key, default):
+    return Path(os.environ.get(key) or default).expanduser()
+
+
+CLAUDE_HOME = setting("CLAUDE_CONFIG_DIR", CLAUDE.parent)
+
+
+def metadata(header):
+    if yaml:
+        try:
+            values = yaml.safe_load(header)
+        except yaml.YAMLError:
+            return {}
+        return values if isinstance(values, dict) else {}
+
+    # Basic field checks on machines without PyYAML. Support folded descriptions.
+    fields = {}
+    for key in ("name", "description"):
+        match = re.search(r"^" + key + r":[ \t]*(.*)$", header, re.M)
+        if not match:
+            continue
+        value = match[1].strip()
+        if value.startswith((">", "|")) or not value:
+            lines = re.match(r"(?:\n[ \t]+[^\n]*)+", header[match.end():])
+            value = lines[0].strip() if lines else ""
+        fields[key] = value.strip("'\"")
+    return fields
+
+
+@dataclass(frozen=True)
+class Skill:
+    name: str
+    path: Path
+    description: str
+    error: str = ""
+
+
+def inspect(folder, bundled=False):
+    file = folder / "SKILL.md"
+    try:
+        if not file.is_file():
+            raise ValueError("missing or unreadable SKILL.md")
+        file = file.resolve(strict=True)
+        with file.open(encoding="utf-8-sig") as stream:
+            content = stream.read(65536)
+        header = re.match(r"---[ \t]*\n(.*?)^---[ \t]*$(.*)", content, re.M | re.S)
+        if not header:
+            raise ValueError("missing or unclosed frontmatter")
+        fields = metadata(header[1])
+        name, purpose = fields.get("name"), fields.get("description")
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("invalid frontmatter or missing name")
+        if not bundled and (len(name) > 64 or not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name)):
+            raise ValueError("invalid skill name")
+        if not bundled and name != folder.name:
+            raise ValueError("declared name differs from directory")
+        if not bundled and (not isinstance(purpose, str) or not purpose.strip()):
+            raise ValueError("missing description")
+        if not header[2].strip():
+            raise ValueError("empty instructions")
+        return Skill(name, file, " ".join(str(purpose or "(no description)").split()))
+    except (OSError, RuntimeError, ValueError) as exc:
+        reason = str(exc) if type(exc) is ValueError else "unreadable file or link loop"
+        return Skill(folder.name, file, "", reason)
+
+
+def entries(root, problems):
+    """List visible directories, including broken links that deploy won't enumerate."""
+    try:
+        if not root.is_dir():
+            if is_link(root) or root.exists():
+                problems.add(f"{display(root)} is not a usable directory.  Inspect its target.")
+            return
+        children = sorted(root.iterdir())
+    except OSError:
+        problems.add(f"Cannot list {display(root)}.  Check directory permissions.")
+        return
+    for child in children:
+        if child.name.startswith(".") or child.name == "node_modules":
+            continue
+        if child.is_dir():
+            yield child
+        elif is_link(child) and not child.exists():
+            problems.add(f"Broken link {display(child)} -> {os.readlink(child)}.  Check the source before relinking.")
+
+
+def scan(root, problems, depth=0):
+    for folder in entries(root, problems):
+        if folder in (CLAUDE / "synced", CLAUDE_HOME / "skills/synced"):
+            continue
+        # A removed skill can still resolve if its directory moved into drafts.
+        # Match deploy.sh's ownership rules without pruning anything.
+        linked = is_link(folder)
+        if root in (MERGED, CLAUDE, AGY) and linked:
+            owners = (SHARED.parents[2], LOCAL) if root == MERGED else (SHARED.parents[2], LOCAL, MERGED)
+            # Normalize relative links and the extended path prefix on junctions.
+            target = folder.resolve()
+            sources = (SHARED, LOCAL) if root == MERGED else (MERGED,)
+            if (any(owner in target.parents for owner in owners)
+                    and not any((source / folder.name).is_dir() for source in sources)):
+                problems.add(f"Stale link {display(folder)} -> {display(target)}.  Check the managed link plan.")
+        if (depth < 5 and root not in (LOCAL, SHARED) and not linked
+                and not os.path.lexists(folder / "SKILL.md") and any(entries(folder, problems))):
+            yield from scan(folder, problems, depth + 1)
+        else:
+            yield inspect(folder)
+
+
+def discovery(problems):
+    """Map known search paths, independently of deployment or runtime confirmation."""
+    codex = setting("CODEX_HOME", HOME / ".codex") / "skills"
+    claude = CLAUDE_HOME / "skills"
+    config = setting("XDG_CONFIG_HOME", HOME / ".config")
+    opencode = setting("OPENCODE_CONFIG_DIR", config / "opencode") / "skills"
+    pi = setting("PI_CODING_AGENT_DIR", HOME / ".pi/agent") / "skills"
+    layouts = {
+        "Codex": (["codex"], [MERGED, codex]),
+        "Claude": (["claude"], [claude]),
+        "Antigravity": (["agy", "antigravity"], [AGY]),
+        "Cursor": (["cursor", "cursor-agent"], [MERGED, HOME / ".cursor/skills", claude, codex]),
+        "OpenCode": (["opencode"], [claude, MERGED, opencode]),
+        "Pi": (["pi"], [MERGED, pi]),
+        "Copilot": (["copilot"], [MERGED, HOME / ".copilot/skills"]),
+        "Grok": (["grok"], [MERGED, HOME / ".grok/skills"]),
+        "Gemini": (["gemini"], [HOME / ".gemini/skills"]),
+        "Kiro": (["kiro-cli"], [HOME / ".kiro/skills"]),
+    }
+    # deploy.sh manages three roots.  The Windows installer only deploys editors.
+    # Report the common skill directory there without assuming any agent is installed.
+    clients = {"~/.agents/skills": [MERGED]} if os.name == "nt" else {}
+    executables = []
+    for label, (commands, roots) in layouts.items():
+        found = any(shutil.which(c) for c in commands)
+        if found:
+            executables.append(label)
+        managed = label in ("Codex", "Claude", "Antigravity")
+        specific = roots if managed else [p for p in roots if p not in (claude, codex)]
+        if found or (managed and os.name != "nt") or any(p.exists() for p in specific if p != MERGED):
+            clients[label] = roots
+
+    bundles = {
+        "Codex system": [codex / ".system"],
+        "Cursor built-in": [HOME / ".cursor/skills-cursor"],
+        "Claude synced": list(entries(claude / "synced", problems)),
+    }
+    profiles = list(entries(T3 / "providers/antigravity", problems))
+    bundles["Antigravity built-in"] = [p / "antigravity-acp/builtin/skills" for p in profiles]
+    add_t3_clients(clients, profiles, layouts, problems)
+    return clients, executables, bundles
+
+
+def add_t3_clients(clients, profiles, layouts, problems):
+    """Only map a profile to an instance when the relationship is unambiguous."""
+    settings = T3 / "settings.json"
+    providers = {}
+    if settings.is_file():
+        try:
+            providers = json.loads(settings.read_text(encoding="utf-8-sig")).get("providerInstances", {})
+            if not isinstance(providers, dict):
+                raise ValueError()
+        except (ValueError, OSError, AttributeError):
+            providers = {}
+            problems.add(f"Cannot read provider metadata from {display(settings)}.  Verify T3 settings.")
+    drivers = {key.lower(): key for key in layouts}
+    drivers["claudeAgent"] = "Claude"
+    antigravity = []
+    for instance, data in providers.items():
+        key = "T3/" + instance
+        clients[key] = []  # Unknown search paths, distinct from an explicitly disabled provider.
+        if (not isinstance(data, dict) or not isinstance(data.get("driver", instance), str)
+                or not isinstance(data.get("config", {}), dict)):
+            problems.add(f"{key}: invalid provider settings.  Check this instance in T3.")
+            continue
+        if data.get("enabled") is False:
+            clients[key] = None
+            continue
+        client = drivers.get(data.get("driver", instance))
+        if client == "Antigravity":
+            antigravity.append(key)
+        elif client and not data.get("config", {}).get("homePath"):
+            clients[key] = layouts[client][1]
+
+    if len(profiles) == len(antigravity) == 1:
+        clients[antigravity[0]] = [profiles[0] / "config/skills"]
+    elif not providers and len(profiles) == 1:
+        clients["T3/antigravity"] = [profiles[0] / "config/skills"]
+    elif antigravity or not providers:
+        for profile in profiles:
+            clients["Antigravity profile " + profile.name[:12]] = [profile / "config/skills"]
+
+
+def audit(details):
+    problems = set()
+    clients, executables, bundles = discovery(problems)
+    paths = {SHARED, LOCAL, MERGED, CLAUDE, AGY}
+    for roots in clients.values():
+        paths.update(roots or [])
+    # Key by the resolved SKILL.md so finding one definition through multiple
+    # paths or whole-directory symlinks doesn't create false conflicts.
+    catalogs = {}
+    for root in paths:
+        by_name = defaultdict(set)
+        for skill in scan(root, problems):
+            by_name[skill.name].add(skill)
+            if skill.error:
+                problems.add(f"{display(skill.path)}: {skill.error}.  Check the skill definition.")
+        catalogs[root] = by_name
+    expected = {**catalogs[SHARED], **catalogs[LOCAL]}
+    names = sorted(set().union(*catalogs.values()))
+    for name in sorted(catalogs[SHARED].keys() & catalogs[LOCAL].keys()):
+        print(f"OVERRIDE  {name}: {display(LOCAL / name)} takes precedence over {display(SHARED / name)}.")
+
+    def status(name, roots):
+        if roots is None:
+            return "off"
+        if not roots:
+            return "?"
+        found = set().union(*(catalogs[root].get(name, ()) for root in roots))
+        if not found:
+            if name not in expected:
+                return "-"
+            locations = ", ".join(display(root) for root in roots)
+            problems.add(f"{name}: missing.  Check the configured skill paths ({locations}).")
+            return "missing"
+        if any(s.error for s in found):
+            return "invalid"
+        if len(found) > 1 or (name in expected and found != expected[name]):
+            options = ", ".join(sorted(display(s.path) for s in found))
+            want = ""
+            if name in expected:
+                want = " Expected " + display(next(iter(expected[name])).path) + "."
+            problems.add(f"{name}: conflicting source(s) {options}.{want}  Check overrides before replacing files.")
+            return "conflict"
+        return "path"
+
+    def source(skill):
+        if skill in catalogs[LOCAL].get(skill.name, ()):
+            return "local"
+        if skill in catalogs[SHARED].get(skill.name, ()):
+            return "shared"
+        if "/omarchy/default/agents/skills/" in skill.path.as_posix():
+            return "OS"
+        if (skill.path.parent / ".managed-by-omacal").is_file():
+            return "app"
+        return "other"
+
+    print("Agent commands on PATH: " + (", ".join(executables) or "none detected"))
+    print("File checks only.  Runtime discovery and prerequisites remain unverified.")
+    if not yaml:
+        print("Basic frontmatter checks only (PyYAML unavailable).")
+    print("path = found on disk, - = outside managed scope, off = disabled, ? = unknown")
+    columns = defaultdict(list)
+    for label, roots in clients.items():
+        columns[tuple(status(n, roots) for n in names)].append(label)
+    rows = []
+    for i, group in enumerate(columns.values(), 1):
+        print(f"  {i}: " + ", ".join(group))
+    rows.append(["Skill", "Source"] + [str(i) for i in range(1, len(columns) + 1)])
+    inventory = []
+    for i, name in enumerate(names):
+        copies = set().union(*(c.get(name, ()) for c in catalogs.values()))
+        origins = {source(s) for s in expected.get(name, copies)}
+        rows.append([name, "/".join(sorted(origins))] + [col[i] for col in columns])
+        for skill in sorted(copies, key=lambda s: str(s.path)):
+            inventory.append((source(skill), skill))
+
+    widths = [max(map(len, col)) for col in zip(*rows)]
+    print()
+    for row in rows:
+        print("  ".join(cell.ljust(w) for cell, w in zip(row, widths)).rstrip())
+
+    print("\nTool-specific inventory (on disk, excluded from shared link checks)")
+    origins = defaultdict(set)
+    for label, skill in inventory:
+        origins[skill.name].add(label)
+    for label, roots in bundles.items():
+        items = [inspect(d, bundled=True) for root in roots for d in entries(root, problems)]
+        if items:
+            print(f"  {label}: {len(items)}")
+            inventory.extend((label, s) for s in items)
+            for item in items:
+                origins[item.name].add(label)
+    if "git-host-auth" in expected and "Antigravity built-in" in origins.get("permissioned-github", ()):
+        print("  Check Antigravity's permissioned-github transport rules against git-host-auth before use.")
+    if details:
+        for name, labels in sorted(origins.items()):
+            if len(labels) > 1:
+                print(f"  Name overlap: {name} ({', '.join(sorted(labels))}).  Compare scopes before acting.")
+        print("\nSearch paths")
+        for label, roots in clients.items():
+            if roots:
+                print(f"  {label}: " + ", ".join(display(p) for p in roots))
+        print("\nDefinitions and purposes")
+        for label, skill in inventory:
+            print(f"  {skill.name} [{label}] {display(skill.path)}")
+            print("    " + (skill.error or skill.description))
+    print(f"\n{len(catalogs[SHARED])} shared, {len(catalogs[LOCAL])} local, {len(problems)} inventory issues")
+    for msg in sorted(problems):
+        print("  " + msg)
+    return int(bool(problems))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--details", action="store_true", help="include paths and descriptions")
+    raise SystemExit(audit(parser.parse_args().details))

@@ -12,9 +12,10 @@ obviously you **want to read** the best part... [emacs-config.org](editors/emacs
 | `shells/` | zsh + bash profiles/rc files, `inputrc`, the `digitalnomad` zsh theme |
 | `utils/` | `gitconfig`, `tmux.conf`, ghostty + karabiner + espanso + linearmouse config, `ssh_config`, [agent skills](utils/agents/README.md), [T3 Code](utils/t3-code/README.md), [Thunderbird](utils/thunderbird/README.md), misc tool config and scripts (`project-ruby-exec`, `autogit.sh`, ...) |
 | `omarchy/` | owned omarchy customizations (hypr keymaps/input, omarchy-shell bar config, moom config, ghostty config, `omarchy-moom` script, plugin patches) — see [omarchy/README.md](omarchy/README.md) |
-| `windows/` | native Windows Neovim and Emacs deployment, dependencies, adapters, and tests. See [windows/README.md](windows/README.md). |
+| `windows/` | native Windows Neovim and Emacs deployment, dependencies, tests, and a read-only agent skill audit. See [windows/README.md](windows/README.md). |
 | `scripts/` | `bootstrap-mac.sh`, `doctor.sh`, `weekly-update.sh`, `omarchy-post-update.sh`, `macos-defaults.sh`, `links.conf`, npm/gem package lists (`deploy.sh` lives at the repo root, like the `Brewfile`) |
-| `.github/` | CI checks shell scripts, the link manifest, Thunderbird, and shared editor regressions on Ubuntu and Windows. |
+| [`scripts/agents/`](scripts/agents/) | Agent skill deployment and audit helpers, Omarchy agent usage migration, and shared agent tests. |
+| `.github/` | CI checks shell scripts, the link manifest, Thunderbird, and shared editors.  The skills suite runs on Ubuntu, macOS, and Windows. |
 
 ## scripts
 ### setting up native Windows editors
@@ -94,9 +95,11 @@ Check the result without connecting with `ssh -G trusted-bastion | grep -E '^(fo
 [`scripts/links.conf`](scripts/links.conf) drives both deployment and `scripts/doctor.sh`. Copy-once files keep their local edits. On Omarchy, real files and directories at `link` or `force` targets move to `<target>.bak-omarchy`, with a numeric suffix if needed. If linking fails, deploy tries to restore that target. Earlier successful changes remain in place. On macOS, move any existing Git hooks directory aside yourself after reviewing it. Deploy refuses to replace it.
 
 ### agent coding setup
+See the [skill guide](utils/agents/README.md) for examples and what each skill can change.  For a read-only audit, run `sh scripts/doctor.sh --skills` on macOS or Linux and [`.\windows\doctor.ps1 -Skills`](windows/README.md#agent-skill-audit) in PowerShell 7 on Windows 11.
+
 shared skills live in `utils/agents/skills/`. after `deploy.sh`, Codex, Cursor, OpenCode, and Copilot discover them in `~/.agents/skills`. Claude uses `~/.claude/skills`, and T3's Antigravity provider uses `~/.gemini/config/skills`. see [utils/agents/README.md](utils/agents/README.md).
 
-machine-only skills (e.g. company-specific) go in `~/.agents/skills-local/`. re-run `deploy.sh` after adding one so it is linked into the merge dir. a local skill with the same name as a shared skill wins on that machine. deploy prunes its own stale links and preserves existing skill directories and third-party links.
+Machine-only skills go in `~/.agents/skills-local/`.  A local skill with the same name as a shared skill wins on that machine.  Say `setup skills` or run the [standalone skill manager](utils/agents/README.md#install-or-repair-skills-only) to repair links without pulling updates or running the full dotfiles installer.  Use `show skills` to inspect the inventory and preferences.
 
 on Omarchy, `deploy.sh` installs the T3 Code AppImage and uses mise for Claude Code, Codex, and OpenCode when available. the macOS setup uses Homebrew and does not require mise. T3 Code supplies its own Antigravity ACP runtime on either platform. see [utils/t3-code/README.md](utils/t3-code/README.md).
 

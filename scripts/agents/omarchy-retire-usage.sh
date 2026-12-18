@@ -1,7 +1,7 @@
 #!/bin/sh
 # Remove only the old dotfiles-owned usage integrations replaced by Omarchy 4.5.
 set -eu
-root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
 stock=${OMARCHY_PATH:-/usr/share/omarchy}
 for collector in codex cursor opencode; do
   [ -x "$stock/bin/omarchy-agent-usage-$collector" ] || {

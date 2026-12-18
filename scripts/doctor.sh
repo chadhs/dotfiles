@@ -7,12 +7,19 @@
 #   drifted login shell, missing ssh keys, unreachable session checks)
 # - INFO: expected state, nothing to act on (copy-once baseline drift, another
 #   OS's checks skipped)
+# --skills [--details] checks only agent skills and prints the discovery report.
 # Safe to run from anywhere; safe to re-run; changes nothing.
 
 ## resolve paths (safe to run from anywhere)
 SCRIPT_DIR="$(CDPATH='' cd -- "$(dirname "${0}")" && pwd)"
 REPO_ROOT="$(CDPATH='' cd -- "${SCRIPT_DIR}/.." && pwd)"
 DOTFILES="${HOME}/dotfiles"
+skills_only=0
+if [ "${1:-}" = "--skills" ]; then
+  shift
+  skills_only=1
+  DOTFILES="$REPO_ROOT"
+fi
 
 system_type="$(uname)"
 
@@ -22,7 +29,10 @@ system_type="$(uname)"
 machine_profile="$(dotfiles_profile)"
 
 pass_count=0; info_count=0; warn_count=0; fail_count=0
-pass(){ printf 'PASS  %s\n' "$1"; pass_count=$((pass_count+1)); }
+pass(){
+  if [ "$skills_only" -eq 0 ]; then printf 'PASS  %s\n' "$1"; fi
+  pass_count=$((pass_count+1))
+}
 info(){ printf 'INFO  %s\n' "$1"; info_count=$((info_count+1)); }
 warn(){ printf 'WARN  %s\n' "$1"; warn_count=$((warn_count+1)); }
 fail(){ printf 'FAIL  %s\n' "$1"; fail_count=$((fail_count+1)); }
@@ -44,7 +54,7 @@ check_link(){
   elif [ -e "$path" ]; then
     fail "${label}: exists but is not a symlink (local override removed the repo link)"
   else
-    fail "${label}: missing (run deploy.sh)"
+    fail "${label}: missing (${4:-run deploy.sh})"
   fi
 }
 
@@ -63,6 +73,18 @@ check_copy(){
     info "${label}: local copy drifted from repo baseline (copy-once by design; review with: diff -u \"$src\" \"$dst\")"
   fi
 }
+
+# shellcheck source=scripts/agents/check-skills.sh
+. "${SCRIPT_DIR}/agents/check-skills.sh"
+
+# Keep the focused audit independent of Git, SSH, packages, and desktop checks.
+if [ "$skills_only" -eq 1 ]; then
+  check_agent_skills
+  printf 'Skill links: %d passed, %d warnings, %d failures\n' "$pass_count" "$warn_count" "$fail_count"
+  python3 -IB -X utf8 "$shared_skills/manage-skills/scripts/manage.py" audit "$@" || exit $?
+  [ "$fail_count" -eq 0 ] || exit 1
+  exit 0
+fi
 
 ## repo present?
 if [ ! -d "${DOTFILES}/.git" ]; then
@@ -147,65 +169,7 @@ else
   warn "core.hooksPath is '${hooks_path:-unset}' (expected ~/.config/git/hooks)"
 fi
 
-## agent skills
-shared_skills="$DOTFILES/utils/agents/skills"
-local_skills="$HOME/.agents/skills-local"
-merged_skills="$HOME/.agents/skills"
-
-check_skill_entries(){
-  skill_dir="$1"; skill_label="$2"; short_path="$3"
-  for skill in "$shared_skills"/* "$local_skills"/*; do
-    [ -d "$skill" ] || continue
-    name="${skill##*/}"
-    if [ "$skill" = "$shared_skills/$name" ] && [ -d "$local_skills/$name" ]; then
-      continue
-    fi
-    expected="$skill"
-    if [ "$skill_dir" != "$merged_skills" ]; then
-      merged_entry="$merged_skills/$name"
-      if [ "$skill" != "$shared_skills/$name" ] || { [ -d "$merged_entry" ] && [ "$(readlink "$merged_entry" 2>/dev/null)" != "$skill" ]; }; then
-        expected="$merged_entry"
-      fi
-    fi
-
-    skill_path="$skill_dir/$name"
-    if [ -d "$skill_path" ]; then
-      if [ ! -L "$skill_path" ]; then
-        warn "${skill_label} ${name}: shadowed by a real directory in ${short_path}"
-        continue
-      fi
-      case "$(readlink "$skill_path")" in
-        "$DOTFILES/"*|"$local_skills/"*) managed_link=true ;;
-        "$merged_skills/"*)
-          managed_link=false
-          [ "$skill_dir" = "$merged_skills" ] || managed_link=true ;;
-        *) managed_link=false ;;
-      esac
-      if [ "$managed_link" = false ]; then
-        warn "${skill_label} ${name}: shadowed by a package or third-party link in ${short_path}"
-        continue
-      fi
-    fi
-    check_link "${skill_label} ${name}" "$skill_path" "$expected"
-  done
-}
-
-# Consumer roots can be real directories or links to the shared merge directory.
-check_skill_target(){
-  tool_label="$1"; target_dir="$2"; short_path="$3"
-  if [ -d "$target_dir" ] && [ ! -L "$target_dir" ]; then
-    check_skill_entries "$target_dir" "${tool_label} skill" "$short_path"
-  else
-    check_link "${short_path}" "$target_dir" "$merged_skills"
-  fi
-}
-check_skill_target "claude" "$HOME/.claude/skills" ".claude/skills"
-check_skill_target "antigravity" "$HOME/.gemini/config/skills" ".gemini/config/skills"
-if [ -d "$merged_skills" ]; then
-  check_skill_entries "$merged_skills" "skill" ".agents/skills"
-else
-  fail "$merged_skills merge dir missing (run deploy.sh)"
-fi
+check_agent_skills
 
 ## ssh identities
 # Per-account git auth relies on keys in ~/.ssh (provisioned manually,

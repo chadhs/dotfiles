@@ -1,0 +1,7 @@
+interface:
+  display_name: "Communication Style"
+  short_description: "Clear answers and drafts in your voice"
+  default_prompt: "Use $communication-style to explain this change and draft a PR comment in my voice."
+
+policy:
+  allow_implicit_invocation: true

@@ -10,9 +10,10 @@ tmp=$(CDPATH='' cd -- "$tmp" && pwd -P)
 cd "$tmp"
 bin="$tmp/bin"
 fixture="$tmp/checkout"
-mkdir -p "$bin" "$fixture/scripts" "$fixture/shells" "$fixture/utils/git-hooks" "$fixture/omarchy"
+mkdir -p "$bin" "$fixture/scripts/agents" "$fixture/shells" "$fixture/utils/git-hooks" "$fixture/omarchy"
 cp "$root/deploy.sh" "$fixture/"
 cp "$root/scripts/profile.sh" "$root/scripts/list-aur-packages.sh" "$fixture/scripts/"
+cp "$root/scripts/agents/link-skills.sh" "$fixture/scripts/agents/"
 cp -R "$root/utils/virtualenvwrapper-zsh-hooks" "$fixture/utils/"
 cp "$root/omarchy/shell.json" "$fixture/omarchy/"
 stock="$tmp/omarchy/config/omarchy/shell.json"
@@ -26,7 +27,7 @@ awk -F'|' '$3 == ".config/git/hooks" || $3 == ".zshrc" || $3 == ".user-env" ||
 echo 'repo shell' > "$fixture/shells/zshrc"
 echo 'baseline' > "$fixture/shells/user-env"
 echo 'test-package' > "$fixture/omarchy/aur.packages"
-echo ':' > "$fixture/scripts/omarchy-retire-usage.sh"
+echo ':' > "$fixture/scripts/agents/omarchy-retire-usage.sh"
 
 # Use an allowlist so a missing stub cannot fall through to a live system command.
 for tool in awk basename cat chmod cmp cp cut date dirname grep mkdir mktemp readlink rm rmdir sh touch; do

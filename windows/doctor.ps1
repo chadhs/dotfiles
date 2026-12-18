@@ -1,13 +1,32 @@
 #Requires -Version 7.0
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'Editors')]
 param(
+    [Parameter(ParameterSetName = 'Skills')][switch] $Skills,
+    [Parameter(ParameterSetName = 'Skills')][switch] $Details,
+    [Parameter(ParameterSetName = 'Editors')]
     [ValidateSet('nvim', 'emacs')][string[]] $Editor = @('nvim', 'emacs'),
-    [string] $NvimConfig,
-    [string] $EmacsConfig,
-    [string] $ToolsDirectory
+    [Parameter(ParameterSetName = 'Editors')][string] $NvimConfig,
+    [Parameter(ParameterSetName = 'Editors')][string] $EmacsConfig,
+    [Parameter(ParameterSetName = 'Editors')][string] $ToolsDirectory
 )
 
 $ErrorActionPreference = 'Stop'
+if ($PSCmdlet.ParameterSetName -eq 'Skills') {
+    if (-not $Skills) { throw '-Details requires -Skills.' }
+    # Run the shared audit without initializing either editor or changing PATH.
+    $audit = Join-Path $PSScriptRoot '../utils/agents/skills/manage-skills/scripts/manage.py'
+    $arguments = @('-IB', '-X', 'utf8', $audit, 'audit')
+    if ($Details) { $arguments += '--details' }
+    $python = Get-Command python -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $python) {
+        $python = Get-Command py -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $python) { throw 'The skill audit requires Python 3 on PATH (python or py).' }
+        $arguments = @('-3') + $arguments
+    }
+    & $python.Source @arguments
+    exit $LASTEXITCODE
+}
+
 . "$PSScriptRoot/common.ps1"
 $context = Get-DotfilesContext -NvimConfig $NvimConfig -EmacsConfig $EmacsConfig -ToolsDirectory $ToolsDirectory
 $manifest = Import-PowerShellDataFile "$PSScriptRoot/links.psd1"
