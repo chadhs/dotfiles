@@ -1,0 +1,87 @@
+#!/bin/bash
+
+# omarchy:summary=Hide all windows except the currently focused app (macOS Cmd+Opt+H)
+# Moves all mapped windows of other applications on normal workspaces to
+# special:minimized and saves their workspace, floating state, and geometry so
+# switching back via Switcharoo (SUPER+TAB) restores them to their exact spot.
+
+set -euo pipefail
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+state_file="$state_dir/hidden-windows.json"
+mkdir -p "$state_dir"
+
+active=$(hyprctl activewindow -j) || exit 0
+active_addr=$(jq -r '.address // empty' <<<"$active")
+[[ -n "$active_addr" ]] || exit 0
+
+active_class=$(jq -r 'if (.class // "") != "" then .class else (.initialClass // "") end' <<<"$active")
+[[ -n "$active_class" ]] || exit 0
+
+clients=$(hyprctl clients -j) || exit 0
+visible_workspaces=$(hyprctl monitors -j | jq -c '[.[].activeWorkspace.id | select(. >= 1)]') || exit 0
+
+# Collect all mapped windows on currently visible workspaces belonging to other apps.
+# Windows on inactive workspaces are already out of view and are left untouched.
+to_hide=$(jq -c --arg cls "$active_class" --argjson visible "$visible_workspaces" '
+  ($visible | map(tostring) | INDEX(.)) as $vis
+  | [ .[]
+    | select(
+        .mapped != false
+        and ((.workspace.id // 0) >= 1)
+        and ($vis[(.workspace.id | tostring)] != null)
+        and ((if (.class // "") != "" then .class else (.initialClass // "") end) != $cls)
+      )
+    | {
+        address: .address,
+        workspace: .workspace.id,
+        floating: (.floating == true),
+        at: (.at // [0, 0]),
+        size: (.size // [0, 0]),
+        class: (if (.class // "") != "" then .class else (.initialClass // "") end),
+        fullscreen: (.fullscreen // 0),
+        pinned: (.pinned == true)
+      }
+  ]' <<<"$clients")
+
+count=$(jq 'length' <<<"$to_hide")
+(( count > 0 )) || exit 0
+
+# Merge with existing state and prune entries no longer present in Hyprland.
+existing="{}"
+if [[ -f "$state_file" ]]; then
+  existing=$(jq -c 'if type == "object" then . else {} end' "$state_file" 2>/dev/null || echo "{}")
+fi
+
+tmp_state=$(mktemp "$state_dir/hidden-windows.XXXXXX")
+jq -n \
+  --argjson existing "$existing" \
+  --argjson clients "$clients" \
+  --argjson adding "$to_hide" '
+  ($clients | map(select(.workspace.name == "special:minimized") | .address) | INDEX(.)) as $still_min
+  | ($existing | with_entries(select($still_min[.key] != null)))
+  + ($adding | map({ (.address): del(.address) }) | add // {})
+' >"$tmp_state"
+mv -f "$tmp_state" "$state_file"
+
+# Hide each window silently to special:minimized and tag it for dock & restore.
+while IFS=$'\t' read -r addr ws pinned; do
+  [[ -n "$addr" ]] || continue
+
+  if [[ "$pinned" == "true" ]]; then
+    hyprctl dispatch "hl.dsp.window.pin({ window = \"address:$addr\" })" >/dev/null 2>&1 || true
+  fi
+
+  # Remove any stale omarchy-minimized-from-* tags before setting the current one.
+  while IFS= read -r tag; do
+    [[ $tag =~ ^omarchy-minimized-from-[0-9]+$ && $tag != "omarchy-minimized-from-$ws" ]] || continue
+    hyprctl dispatch "hl.dsp.window.tag({ tag = \"-$tag\", window = \"address:$addr\" })" >/dev/null 2>&1 || true
+  done < <(jq -r --arg a "$addr" '.[] | select(.address == $a) | (.tags // [])[]' <<<"$clients")
+
+  hyprctl dispatch "hl.dsp.window.tag({ tag = \"+omarchy-minimized-from-$ws\", window = \"address:$addr\" })" >/dev/null 2>&1 || true
+  hyprctl dispatch "hl.dsp.window.tag({ tag = \"+omarchy-hidden\", window = \"address:$addr\" })" >/dev/null 2>&1 || true
+  hyprctl dispatch "hl.dsp.window.move({ workspace = \"special:minimized\", follow = false, window = \"address:$addr\" })" >/dev/null 2>&1 || true
+done < <(jq -r '.[] | [.address, (.workspace | tostring), (.pinned | tostring)] | @tsv' <<<"$to_hide")
+
+# Keep focus on the originally active window.
+hyprctl dispatch "hl.dsp.focus({ window = \"address:$active_addr\" })" >/dev/null 2>&1 || true

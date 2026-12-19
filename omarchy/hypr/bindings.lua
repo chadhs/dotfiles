@@ -547,6 +547,30 @@ hl.layer_rule({ match = { namespace = "omarchy-switcharoo" }, no_anim = true })
 o.rebind("SUPER + TAB", "Switcharoo switcher", hl.dsp.global("omarchy-switcharoo:next"), { repeating = true })
 o.rebind("SUPER + SHIFT + TAB", "Switcharoo switcher", hl.dsp.global("omarchy-switcharoo:previous"), { repeating = true })
 
+-- Hide Others (macOS Cmd+Opt+H): hide all windows of other apps to
+-- special:minimized while recording their workspace and geometry so
+-- Switcharoo (SUPER+TAB) restores the app back into place.
+o.bind("SUPER + ALT + H", "Hide other applications", "omarchy-hide-others")
+
+-- SUPER+RETURN (macOS muscle memory):
+--   - Emacs / Ghostty: toggle edge-to-edge fullscreen
+--   - Slack / Discord: send CTRL+RETURN (macOS Cmd+Enter submit)
+--   - Everything else: keep Omarchy's default Terminal launcher
+local launch_terminal = o.launch_terminal()
+o.rebind("SUPER + RETURN", "Terminal / Fullscreen / Send", function()
+  local window = hl.get_active_window()
+  local class = window and (window.class or window.initial_class or window.initialClass or "") or ""
+  local lower = class:lower()
+
+  if lower == "emacs" or lower == "com.mitchellh.ghostty" or lower == "ghostty" then
+    hl.dispatch(hl.dsp.window.fullscreen({ mode = "fullscreen" }))
+  elseif lower == "slack" or lower == "discord" or lower == "vesktop" or lower:match("^chrome%-discord%.com__") then
+    send_shortcut_once("CTRL", "RETURN")()
+  else
+    launch_terminal()
+  end
+end)
+
 -- Mouse chords (mac-style). Window drag lives on SUPER+ALT+click —
 -- intentionally not on SUPER+click, so muscle-memory Super+clicks can't
 -- drag windows around. Chromium ignores Meta+click on Linux/Wayland

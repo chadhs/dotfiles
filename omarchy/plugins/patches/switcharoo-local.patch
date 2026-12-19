@@ -21,7 +21,7 @@ index 516035e..5179268 100644
  A summon payload can temporarily override any setting. For example:
  
 diff --git i/Switcher.qml w/Switcher.qml
-index 42dfeed..bf7a4ac 100644
+index 42dfeed..760775d 100644
 --- i/Switcher.qml
 +++ w/Switcher.qml
 @@ -71,6 +71,11 @@ Item {
@@ -65,7 +65,19 @@ index 42dfeed..bf7a4ac 100644
    function parsePayload(payloadJson) {
      if (!payloadJson) return {}
      try {
-@@ -619,6 +646,12 @@ Item {
+@@ -614,11 +641,24 @@ Item {
+     }
+ 
+     root.dismiss()
++    // LOCAL PATCH (restore-minimized): a window hidden on special:minimized
++    // must be moved back to its saved workspace and geometry before focusing,
++    // otherwise hl.dsp.focus opens the special:minimized overlay instead.
++    if (String(selected.workspaceName || "") === "special:minimized") {
++      Quickshell.execDetached(["omarchy-window-raise-front", address])
++      return
++    }
+     Quickshell.execDetached([
+       "hyprctl",
        "eval",
        "return hl.dispatch(hl.dsp.focus({ window = 'address:" + address + "' }))"
      ])
@@ -78,7 +90,7 @@ index 42dfeed..bf7a4ac 100644
    }
  
    // Public IPC method for callers that want to commit the current selection
-@@ -656,12 +689,43 @@ Item {
+@@ -656,12 +696,43 @@ Item {
      root.positionSelection()
    }
  
@@ -124,7 +136,7 @@ index 42dfeed..bf7a4ac 100644
    }
  
    function loadMinimizedState(raw) {
-@@ -786,6 +850,15 @@ Item {
+@@ -786,6 +857,15 @@ Item {
      printErrors: false
    }
  

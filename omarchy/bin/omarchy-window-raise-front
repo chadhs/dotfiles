@@ -26,6 +26,180 @@ focus() {
   hyprctl dispatch "hl.dsp.focus({ window = \"address:$addr\" })" >/dev/null 2>&1 || true
 }
 
+# If the target window is hidden/minimized on special:minimized, restore it
+# (and any other hidden windows of the same app, matching macOS Cmd+Tab) back
+# to their saved workspace, floating state, and geometry before focusing.
+ws_name=$(jq -r '.workspace.name // ""' <<<"$win")
+if [[ "$ws_name" == "special:minimized" ]]; then
+  state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy"
+  state_file="$state_dir/hidden-windows.json"
+  state="{}"
+  if [[ -f "$state_file" ]]; then
+    state=$(jq -c 'if type == "object" then . else {} end' "$state_file" 2>/dev/null || echo "{}")
+  fi
+
+  fallback_ws=$(hyprctl monitors -j | jq -r 'first(.[] | select(.focused == true) | .activeWorkspace.id) // 1' 2>/dev/null || echo "1")
+  [[ "$fallback_ws" =~ ^[0-9]+$ ]] || fallback_ws=1
+
+  restore_list=$(jq -r \
+    --arg a "$addr" \
+    --argjson win "$win" \
+    --argjson state "$state" '
+    ($win | if (.class // "") != "" then .class else (.initialClass // "") end) as $cls
+    | (($win.tags // []) | any(. == "omarchy-hidden") or ($state[$a] != null)) as $is_hidden
+    | if $is_hidden and $cls != "" then
+        [ .[]
+          | select(
+              .workspace.name == "special:minimized"
+              and ((if (.class // "") != "" then .class else (.initialClass // "") end) == $cls)
+              and (.address == $a or ((.tags // []) | any(. == "omarchy-hidden")) or ($state[.address] != null))
+            )
+          | {
+              address: .address,
+              ws: ($state[.address].workspace // 0),
+              x: ($state[.address].at[0] // .at[0] // 0),
+              y: ($state[.address].at[1] // .at[1] // 0)
+            }
+        ]
+        | sort_by(.ws, .x, .y)
+        | map(.address)
+      else
+        [$a]
+      end
+    | .[]
+  ' <<<"$clients")
+
+  restored_json="[]"
+  while IFS= read -r waddr; do
+    [[ -n "$waddr" ]] || continue
+    wobj=$(jq -c --arg a "$waddr" 'first(.[] | select(.address == $a)) // empty' <<<"$clients")
+    [[ -n "$wobj" ]] || continue
+
+    saved=$(jq -c --arg a "$waddr" '.[$a] // empty' <<<"$state")
+    target_ws=$(jq -r --argjson s "${saved:-null}" --argjson w "$wobj" --arg fb "$fallback_ws" '
+      if ($s != null and ($s.workspace // 0) >= 1) then
+        ($s.workspace | tostring)
+      else
+        (($w.tags // [])
+          | map(capture("^omarchy-minimized-from-(?<ws>[0-9]+)$") | .ws)
+          | first) // $fb
+      end
+    ' <<<'null')
+    [[ "$target_ws" =~ ^[0-9]+$ ]] || target_ws="$fallback_ws"
+
+    hyprctl dispatch "hl.dsp.window.move({ workspace = \"$target_ws\", follow = false, window = \"address:$waddr\" })" >/dev/null 2>&1 || true
+
+    if [[ -n "$saved" ]]; then
+      saved_float=$(jq -r '.floating // false' <<<"$saved")
+      if [[ "$saved_float" == "true" ]]; then
+        cur_float=$(jq -r '.floating // false' <<<"$wobj")
+        if [[ "$cur_float" != "true" ]]; then
+          hyprctl dispatch "hl.dsp.window.float({ window = \"address:$waddr\", action = \"toggle\" })" >/dev/null 2>&1 || true
+        fi
+        sx=$(jq -r '.at[0] // 0' <<<"$saved");   sy=$(jq -r '.at[1] // 0' <<<"$saved")
+        sw=$(jq -r '.size[0] // 0' <<<"$saved"); sh=$(jq -r '.size[1] // 0' <<<"$saved")
+        if (( sw > 0 && sh > 0 )); then
+          hyprctl dispatch "hl.dsp.window.resize({ window = \"address:$waddr\", x = $sw, y = $sh })" >/dev/null 2>&1 || true
+          hyprctl dispatch "hl.dsp.window.move({ window = \"address:$waddr\", x = $sx, y = $sy })" >/dev/null 2>&1 || true
+        fi
+      fi
+
+      if [[ "$(jq -r '.pinned // false' <<<"$saved")" == "true" ]]; then
+        hyprctl dispatch "hl.dsp.window.pin({ window = \"address:$waddr\" })" >/dev/null 2>&1 || true
+      fi
+
+      saved_fs=$(jq -r '.fullscreen // 0' <<<"$saved")
+      if (( saved_fs == 1 )); then
+        hyprctl dispatch "hl.dsp.window.fullscreen({ mode = \"maximized\", action = \"set\", window = \"address:$waddr\" })" >/dev/null 2>&1 || true
+      elif (( saved_fs == 2 )); then
+        hyprctl dispatch "hl.dsp.window.fullscreen({ mode = \"fullscreen\", action = \"set\", window = \"address:$waddr\" })" >/dev/null 2>&1 || true
+      fi
+    fi
+
+    hyprctl dispatch "hl.dsp.window.tag({ tag = \"-omarchy-hidden\", window = \"address:$waddr\" })" >/dev/null 2>&1 || true
+    while IFS= read -r tag; do
+      [[ $tag =~ ^omarchy-minimized-from-[0-9]+$ ]] || continue
+      hyprctl dispatch "hl.dsp.window.tag({ tag = \"-$tag\", window = \"address:$waddr\" })" >/dev/null 2>&1 || true
+    done < <(jq -r '(.tags // [])[]' <<<"$wobj")
+
+    restored_json=$(jq -c --arg a "$waddr" '. + [$a]' <<<"$restored_json")
+  done <<<"$restore_list"
+
+  # Restore saved split widths/heights for tiled windows (mirrors omarchy-hyprland-window-width).
+  restore_tiled_axis() {
+    local waddr="$1" axis="$2" target="$3"
+    local idx=0 cur next dir="" probe delta step
+    [[ "$axis" == "y" ]] && idx=1
+    cur=$(hyprctl clients -j | jq -r --arg a "$waddr" --argjson i "$idx" 'first(.[] | select(.address == $a) | .size[$i]) // empty')
+    [[ "$cur" =~ ^[0-9]+$ ]] || return 0
+    (( cur >= target - 2 && cur <= target + 2 )) && return 0
+
+    for probe in 10 -10; do
+      if [[ "$axis" == "x" ]]; then
+        hyprctl dispatch "hl.dsp.window.resize({ window = \"address:$waddr\", x = $probe, y = 0, relative = true })" >/dev/null 2>&1 || true
+      else
+        hyprctl dispatch "hl.dsp.window.resize({ window = \"address:$waddr\", x = 0, y = $probe, relative = true })" >/dev/null 2>&1 || true
+      fi
+      next=$(hyprctl clients -j | jq -r --arg a "$waddr" --argjson i "$idx" 'first(.[] | select(.address == $a) | .size[$i]) // empty')
+      [[ "$next" =~ ^[0-9]+$ ]] || return 0
+      if (( next != cur )); then
+        if (( (next - cur) * probe > 0 )); then dir=1; else dir=-1; fi
+        cur=$next
+        break
+      fi
+    done
+    [[ -n "$dir" ]] || return 0
+
+    for _ in 1 2 3 4; do
+      delta=$(( target - cur ))
+      (( delta >= -2 && delta <= 2 )) && break
+      step=$(( delta * dir ))
+      if [[ "$axis" == "x" ]]; then
+        hyprctl dispatch "hl.dsp.window.resize({ window = \"address:$waddr\", x = $step, y = 0, relative = true })" >/dev/null 2>&1 || true
+      else
+        hyprctl dispatch "hl.dsp.window.resize({ window = \"address:$waddr\", x = 0, y = $step, relative = true })" >/dev/null 2>&1 || true
+      fi
+      next=$(hyprctl clients -j | jq -r --arg a "$waddr" --argjson i "$idx" 'first(.[] | select(.address == $a) | .size[$i]) // empty')
+      [[ "$next" =~ ^[0-9]+$ ]] || break
+      (( next == cur )) && break
+      cur=$next
+    done
+  }
+
+  while IFS= read -r waddr; do
+    [[ -n "$waddr" ]] || continue
+    saved=$(jq -c --arg a "$waddr" '.[$a] // empty' <<<"$state")
+    [[ -n "$saved" ]] || continue
+    [[ "$(jq -r '.floating // false' <<<"$saved")" == "false" ]] || continue
+    (( $(jq -r '.fullscreen // 0' <<<"$saved") == 0 )) || continue
+    sw=$(jq -r '.size[0] // 0' <<<"$saved")
+    sh=$(jq -r '.size[1] // 0' <<<"$saved")
+    (( sw > 0 )) && restore_tiled_axis "$waddr" x "$sw"
+    (( sh > 0 )) && restore_tiled_axis "$waddr" y "$sh"
+  done <<<"$restore_list"
+
+  if [[ -f "$state_file" ]]; then
+    tmp_state=$(mktemp "$state_dir/hidden-windows.XXXXXX")
+    jq -n --argjson state "$state" --argjson removed "$restored_json" '
+      ($removed | INDEX(.)) as $rem
+      | $state | with_entries(select($rem[.key] == null))
+    ' >"$tmp_state"
+    mv -f "$tmp_state" "$state_file"
+  fi
+
+  # Belt-and-suspenders: if special:minimized got opened on any monitor, close it.
+  while IFS= read -r mon_name; do
+    [[ -n "$mon_name" ]] || continue
+    hyprctl dispatch "hl.dsp.focus({ monitor = \"$mon_name\" })" >/dev/null 2>&1 || true
+    hyprctl dispatch 'hl.dsp.workspace.toggle_special("minimized")' >/dev/null 2>&1 || true
+  done < <(hyprctl monitors -j | jq -r '.[] | select(.specialWorkspace.name == "special:minimized") | .name' 2>/dev/null)
+
+  focus
+  clients=$(hyprctl clients -j) || exit 0
+  win=$(jq -c --arg a "$addr" '.[] | select(.address == $a)' <<<"$clients") || exit 0
+  [[ -n "$win" ]] || exit 0
+fi
+
 ws=$(jq -r '.workspace.id' <<<"$win")
 fs=$(jq -r '.fullscreen // 0' <<<"$win")
 
