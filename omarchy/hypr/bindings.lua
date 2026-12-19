@@ -381,9 +381,9 @@ end)
 -- Mac-style Cmd+Q: quit the whole app by closing every window of its class.
 -- Universal — no injected chords, so apps that ignore CTRL+Q (omawrite,
 -- claude, omacalc) still quit. On a terminal this closes all terminal windows.
--- Apps tagged "confirm-quit" (see looknfeel.lua: Chromium, T3 Code) require
+-- Apps tagged "confirm-quit" (see looknfeel.lua: Chromium, T3 Code, Emacs) require
 -- a second SUPER+Q press within the timeout window so fast-typing slips don't
--- wipe out every browser profile or active T3 Code session.
+-- wipe out every browser profile, active T3 Code session, or Emacs session.
 local QUIT_CONFIRM_MS = 1500
 local pending_quit_class = nil
 local pending_quit_token = 0
@@ -395,6 +395,9 @@ local function quit_confirm_label(window)
   local class = window.class or window.initial_class or window.initialClass or "app"
   if class == "com.t3tools.T3Code" or class == "t3code" then
     return "T3 Code"
+  end
+  if class == "emacs" or class == "Emacs" then
+    return "Emacs"
   end
   return class:gsub("[^%w%s%._%-]", "")
 end

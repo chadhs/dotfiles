@@ -65,12 +65,13 @@ o.window("((dev\\.zed\\.)?[Zz]ed|code-oss|codium|t3code|(org\\.gnome\\.)?[Nn]aut
   { tag = "+multi-tab" })
 
 -- Confirm-before-quit apps: require a double-tap of SUPER+Q (see bindings.lua)
--- so a stray keypress doesn't wipe out every Chromium profile or T3 Code.
+-- so a stray keypress doesn't wipe out every Chromium profile, T3 Code, or Emacs.
 -- Chromium arrives via Omarchy's upstream browser tag (PWAs don't carry it).
 -- T3 Code's built-in confirmQuit="hold" only intercepts native Ctrl+Q, not
 -- Hyprland's window.close dispatcher used by omarchy-quit-app.
 o.window({ tag = "chromium-based-browser" }, { tag = "+confirm-quit" })
 o.window("^(com\\.t3tools\\.T3Code|t3code)$", { tag = "+confirm-quit" })
+o.window("^[Ee]macs$", { tag = "+confirm-quit" })
 
 -- Self-framed launchers (Battle.net, CurseForge, Epic Games Launcher, Steam)
 -- draw their own window controls; append them to Omarchy's o.self_framed_apps
