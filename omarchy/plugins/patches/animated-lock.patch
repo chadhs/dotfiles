@@ -1,20 +1,21 @@
 diff --git a/Service.qml b/AnimatedLockService.qml
-similarity index 95%
+similarity index 91%
 rename from Service.qml
 rename to AnimatedLockService.qml
-index cd34971..37144f0 100644
+index cd34971..934211e 100644
 --- a/Service.qml
 +++ b/AnimatedLockService.qml
-@@ -20,6 +20,8 @@ Item {
+@@ -20,6 +20,9 @@ Item {
    readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
  
    property bool lockRequested: false
++  property bool screensaverMode: false
 +  property bool screensaverRequested: false
 +  readonly property bool screensaverActive: screensaverRequested && sessionLock.secure
    property bool pendingSessionLock: false
    property bool authenticatingPassword: false
    property bool fingerprintAuthenticating: false
-@@ -222,13 +224,14 @@ Item {
+@@ -222,13 +225,15 @@ Item {
      if (fingerprintPam.active) fingerprintPam.abort()
    }
  
@@ -26,14 +27,26 @@ index cd34971..37144f0 100644
      }
  
      resetAuthenticationState()
-+    screensaverRequested = withScreensaver === true
++    screensaverMode = withScreensaver === true
++    screensaverRequested = screensaverMode
      lockRequested = true
      armBlankTimer()
      logEvent("lock-requested")
-@@ -242,10 +245,17 @@ Item {
+@@ -242,15 +247,35 @@ Item {
      return true
    }
  
++  function showScreensaver() {
++    if (!lockRequested || !screensaverMode || screensaverRequested || authenticatingPassword) return false
++    enteredPassword = ""
++    failureMessage = ""
++    screensaverReturnTimer.stop()
++    idleBlankTimer.stop()
++    screensaverRequested = true
++    logEvent("screensaver-shown")
++    return true
++  }
++
 +  function dismissScreensaver() {
 +    if (!screensaverRequested) return
 +    screensaverRequested = false
@@ -44,27 +57,63 @@ index cd34971..37144f0 100644
      if (!root.currentlyLocked()) return
  
      lockRequested = false
++    screensaverMode = false
 +    screensaverRequested = false
      pendingSessionLock = false
      sessionLockStabilizeTimer.stop()
      pendingSessionLockTimer.stop()
-@@ -258,6 +268,7 @@ Item {
+     resetAuthenticationState()
+     idleBlankTimer.stop()
++    screensaverReturnTimer.stop()
+     sessionLock.locked = false
+     syncSessionLocked()
+     logEvent("unlocked")
+@@ -258,6 +283,7 @@ Item {
    }
  
    function armBlankTimer(delayMs) {
-+    if (screensaverRequested) return
++    if (screensaverMode || screensaverRequested) return
      var now = Date.now()
      var targetMs = delayMs || idleBlankTimer.idleMs
      if (idleBlankTimer.running && idleBlankTimer.armedAt > 0) {
-@@ -515,6 +526,7 @@ Item {
+@@ -270,6 +296,11 @@ Item {
+     idleBlankTimer.restart()
+   }
+ 
++  function armScreensaverReturnTimer() {
++    if (!lockRequested || !screensaverMode || screensaverRequested || authenticatingPassword) return
++    screensaverReturnTimer.restart()
++  }
++
+   function runWake(delayMs) {
+     if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
+         && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
+@@ -278,7 +309,10 @@ Item {
+       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
+     }
+     if (!wakeProcess.running) wakeProcess.running = true
+-    if (lockRequested) armBlankTimer(delayMs)
++    if (lockRequested) {
++      armBlankTimer(delayMs)
++      armScreensaverReturnTimer()
++    }
+     resumeFingerprint()
+     nudgeFingerprint()
+   }
+@@ -515,9 +549,12 @@ Item {
  
        if (!locked && root.lockRequested) {
          root.lockRequested = false
++        root.screensaverMode = false
 +        root.screensaverRequested = false
          root.pendingSessionLock = false
          sessionLockStabilizeTimer.stop()
          pendingSessionLockTimer.stop()
-@@ -529,11 +541,12 @@ Item {
++        screensaverReturnTimer.stop()
+         root.resetAuthenticationState()
+         root.runWake()
+       }
+@@ -529,11 +566,12 @@ Item {
        Binding { target: lockSurface.contentItem; property: "LayoutMirroring.enabled"; value: Commons.I18n.rightToLeft }
        Binding { target: lockSurface.contentItem; property: "LayoutMirroring.childrenInherit"; value: true }
  
@@ -78,7 +127,7 @@ index cd34971..37144f0 100644
          readonly property var wallpaperRequest: root.lockWallpaperRequest(lockSurface.screen, width, height)
          backgroundPath: root.backgroundPath
          videoPosterPath: root.videoPosterPath
-@@ -545,7 +558,7 @@ Item {
+@@ -545,15 +583,37 @@ Item {
          authenticatingPassword: root.authenticatingPassword
          failureMessage: root.failureMessage
          failedAttempts: root.failedAttempts
@@ -87,8 +136,12 @@ index cd34971..37144f0 100644
          loadBackground: root.locked
          passwordText: root.enteredPassword
          onPasswordTextEdited: function(password) { root.enteredPassword = password }
-@@ -554,6 +567,20 @@ Item {
+         onSubmitPassword: function(password) { root.submitPassword(password) }
+         onClearFailureRequested: root.failureMessage = ""
          onWakeRequested: root.runWake()
++        onReturnToScreensaverRequested: {
++          if (!root.showScreensaver()) root.runWake()
++        }
        }
  
 +      Loader {
@@ -98,7 +151,12 @@ index cd34971..37144f0 100644
 +        active: root.screensaverActive
 +        source: "ScreensaverView.qml"
 +        onLoaded: item.forceActiveFocus()
-+        onStatusChanged: if (status === Loader.Error) Qt.callLater(root.dismissScreensaver)
++        onStatusChanged: {
++          if (status === Loader.Error) {
++            root.screensaverMode = false
++            Qt.callLater(root.dismissScreensaver)
++          }
++        }
 +      }
 +
 +      Connections {
@@ -108,30 +166,70 @@ index cd34971..37144f0 100644
      }
    }
  
-@@ -872,7 +899,7 @@ Item {
+@@ -872,7 +932,19 @@ Item {
        // Only a password check in flight should hold the display up. The
        // fingerprint PAM stays armed for the whole lock, so gating on
        // `authenticating` here would keep the panel lit until unlock.
 -      if (root.lockRequested && !root.authenticatingPassword) root.runBlank()
-+      if (root.lockRequested && !root.screensaverRequested && !root.authenticatingPassword) root.runBlank()
++      if (root.lockRequested && !root.screensaverMode && !root.screensaverRequested && !root.authenticatingPassword) root.runBlank()
++    }
++  }
++
++  Timer {
++    id: screensaverReturnTimer
++    readonly property int timeoutMs: 10000
++    interval: timeoutMs
++    repeat: false
++    onTriggered: {
++      if (root.lockRequested && root.screensaverMode && !root.screensaverRequested && !root.authenticatingPassword) {
++        root.showScreensaver()
++      }
      }
    }
  
-@@ -882,11 +909,11 @@ Item {
+@@ -882,11 +954,11 @@ Item {
    // pending, so the resume run-up is left alone.
    IdleMonitor {
      id: lockIdleMonitor
 -    enabled: root.lockRequested
-+    enabled: root.lockRequested && !root.screensaverRequested
++    enabled: root.lockRequested && !root.screensaverMode && !root.screensaverRequested
      timeout: idleBlankTimer.idleMs / 1000
      respectInhibitors: false
      onIsIdleChanged: {
 -      if (isIdle && root.lockRequested && !root.authenticatingPassword && !idleBlankTimer.running) root.runBlank()
-+      if (isIdle && root.lockRequested && !root.screensaverRequested && !root.authenticatingPassword && !idleBlankTimer.running) root.runBlank()
++      if (isIdle && root.lockRequested && !root.screensaverMode && !root.screensaverRequested && !root.authenticatingPassword && !idleBlankTimer.running) root.runBlank()
      }
    }
  
-@@ -984,6 +1011,11 @@ Item {
+@@ -929,7 +1001,10 @@ Item {
+       var screens = root.realScreenCount()
+       if (screens > root.knownScreenCount) {
+         root.resumeFingerprint()
+-        if (root.lockRequested) root.armBlankTimer()
++        if (root.lockRequested) {
++          root.armBlankTimer()
++          root.armScreensaverReturnTimer()
++        }
+       }
+       root.knownScreenCount = screens
+       root.requestSessionLock()
+@@ -942,8 +1017,13 @@ Item {
+ 
+   onAuthenticatingPasswordChanged: {
+     if (!lockRequested) return
+-    if (authenticatingPassword) idleBlankTimer.stop()
+-    else armBlankTimer()
++    if (authenticatingPassword) {
++      idleBlankTimer.stop()
++      screensaverReturnTimer.stop()
++    } else {
++      armBlankTimer()
++      armScreensaverReturnTimer()
++    }
+   }
+ 
+   FileView {
+@@ -984,6 +1064,11 @@ Item {
        return "ok"
      }
  
@@ -143,14 +241,53 @@ index cd34971..37144f0 100644
      function isLocked(): string {
        return root.currentlyLocked() ? "true" : "false"
      }
-@@ -1001,6 +1033,7 @@ Item {
+@@ -1001,6 +1086,8 @@ Item {
          pending: root.pendingSessionLock,
          sessionLocked: sessionLock.locked,
          secure: sessionLock.secure,
++        screensaverMode: root.screensaverMode,
 +        screensaver: root.screensaverActive,
          realScreens: root.realScreenCount(),
          passwordPam: root.passwordPamConfigured,
          fingerprint: root.fingerprintConfigured,
+diff --git a/LockView.qml b/LockView.qml
+index 397d620..ef81e51 100644
+--- a/LockView.qml
++++ b/LockView.qml
+@@ -51,6 +51,7 @@ Item {
+   signal passwordTextEdited(string password)
+   signal clearFailureRequested()
+   signal wakeRequested()
++  signal returnToScreensaverRequested()
+ 
+   function forcePasswordFocus() {
+     passwordInput.forceActiveFocus()
+@@ -227,12 +228,23 @@ Item {
+         }
+ 
+         Keys.onPressed: function(event) {
+-          root.wakeRequested()
+           if (event.isAutoRepeat && root.dropsAutoRepeat(event.key)) {
++            root.wakeRequested()
+             event.accepted = true
+             return
+           }
+-          if (event.key === Qt.Key_Escape || (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_U)) {
++          if (event.key === Qt.Key_Escape) {
++            event.accepted = true
++            if (root.passwordText.length > 0) {
++              root.wakeRequested()
++              root.passwordTextEdited("")
++            } else {
++              root.returnToScreensaverRequested()
++            }
++            return
++          }
++          root.wakeRequested()
++          if (event.modifiers & Qt.ControlModifier && event.key === Qt.Key_U) {
+             root.passwordTextEdited("")
+             event.accepted = true
+           }
 diff --git a/ScreensaverView.qml b/ScreensaverView.qml
 new file mode 100644
 index 0000000..8914a24
@@ -210,10 +347,10 @@ index 0000000..8914a24
 +  }
 +}
 diff --git a/manifest.json b/manifest.json
-index 3080960..a9843ef 100644
+index 6643d2b..8e63baf 100644
 --- a/manifest.json
 +++ b/manifest.json
-@@ -15,6 +15,6 @@
+@@ -16,6 +16,6 @@
    ],
    "keepLoaded": true,
    "entryPoints": {

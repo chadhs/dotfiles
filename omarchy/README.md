@@ -218,8 +218,10 @@ test ! -e "$themed/t3code.css.tpl" &&
 ## Matrix screensaver lock
 
 **Super+Alt+Ctrl+L** locks the session and plays the Matrix animation on both
-monitors. Keyboard or mouse activity brings up the normal unlock prompt.
-**Super+Ctrl+L** opens Omarchy's regular lock screen.
+monitors. Keyboard or mouse activity brings up the normal unlock prompt, and
+pressing `Escape` on an empty password field (first press clears any typed
+text) or leaving the prompt idle for 10 seconds returns to the Matrix
+animation. **Super+Ctrl+L** opens Omarchy's regular lock screen.
 
 The [animated lock patch](plugins/patches/animated-lock.patch) targets
 Omarchy 4.6.0-1. It adds the animation to a local clone of `omarchy.lock`
