@@ -2,7 +2,7 @@
 Version=1.0
 Name=iCloud Reminders
 Comment=iCloud Reminders
-Exec=omarchy-launch-webapp "https://www.icloud.com/reminders/"
+Exec=icloud-webapp "https://www.icloud.com/reminders/"
 Terminal=false
 Type=Application
 Icon=icloud-reminders

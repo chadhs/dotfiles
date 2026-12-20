@@ -2,7 +2,7 @@
 Version=1.0
 Name=iCloud Drive
 Comment=iCloud Drive
-Exec=omarchy-launch-webapp "https://www.icloud.com/iclouddrive/"
+Exec=icloud-webapp "https://www.icloud.com/iclouddrive/"
 Terminal=false
 Type=Application
 Icon=icloud-drive

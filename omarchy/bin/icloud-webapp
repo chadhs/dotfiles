@@ -1,0 +1,5 @@
+#!/bin/sh
+# Keep the original Mail directory so all six apps reuse its existing sign-in.
+exec setsid uwsm-app -- /usr/bin/chromium --app="$1" \
+  --user-data-dir="$HOME/.config/icloud-mail" --profile-directory=Default \
+  --no-first-run --no-default-browser-check

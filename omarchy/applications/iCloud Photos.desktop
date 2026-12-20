@@ -2,7 +2,7 @@
 Version=1.0
 Name=iCloud Photos
 Comment=iCloud Photos
-Exec=omarchy-launch-webapp "https://www.icloud.com/photos/"
+Exec=icloud-webapp "https://www.icloud.com/photos/"
 Terminal=false
 Type=Application
 Icon=icloud-photos

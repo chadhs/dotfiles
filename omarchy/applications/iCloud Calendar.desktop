@@ -2,7 +2,7 @@
 Version=1.0
 Name=iCloud Calendar
 Comment=iCloud Calendar
-Exec=omarchy-launch-webapp "https://www.icloud.com/calendar/"
+Exec=icloud-webapp "https://www.icloud.com/calendar/"
 Terminal=false
 Type=Application
 Icon=icloud-calendar
