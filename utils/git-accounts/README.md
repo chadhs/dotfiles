@@ -122,8 +122,9 @@ python3 -IB ~/.agents/skills/git-host-auth/scripts/scoped_gh.py -- check
 
 ## updating a machine that is already set up
 
-update with `deploy.sh`, not a plain `git pull`. a pull can leave the SSH config
-writable by your group, and then ssh refuses every connection.
+update with `deploy.sh`, not a plain `git pull`. a pull or a branch switch can
+leave the SSH config writable by your group, and then ssh refuses every
+connection. if that happens, run `chmod go-w ~/.ssh/config`.
 
 `deploy.sh` never overwrites `~/.gitconfig-local`, `~/.gitconfig.d` or an
 `.envrc`. compare them with the templates, add the missing rules, and create

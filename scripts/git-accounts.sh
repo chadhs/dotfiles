@@ -40,6 +40,9 @@ envrc_login(){
   sed -n "s/^gh_login=[\"']\{0,1\}\([A-Za-z0-9_-]*\).*/\1/p" "$1/.envrc" 2>/dev/null | head -n 1
 }
 
+# stores_token <folder>: its .envrc holds a GitHub token in plain text
+stores_token(){ grep -Eq 'gh[pousr]_[A-Za-z0-9]|github_pat_' "$1/.envrc"; }
+
 # check_approved <label> <folder>
 # direnv skips an unapproved .envrc, which leaves gh on the default account.
 check_approved(){
@@ -56,7 +59,7 @@ check_approved(){
 # check_folder_gh <label> <folder>
 # The folder's .envrc must be approved and name a login that gh holds.
 check_folder_gh(){
-  if grep -Eq 'gh[pousr]_[A-Za-z0-9]|github_pat_' "$2/.envrc"; then
+  if stores_token "$2"; then
     warn "$1: .envrc stores a GitHub token in plain text (switch to the template in utils/git-accounts/envrc)"
     return 0
   fi
@@ -119,7 +122,9 @@ check_client(){
     client_sub="$client_repo"
     while [ "$client_sub" != "$1" ]; do
       if [ -f "$client_sub/.envrc" ]; then
-        if ! grep -q '^[[:space:]]*source_up' "$client_sub/.envrc"; then
+        if stores_token "$client_sub"; then
+          warn "client ${client_name}: $client_sub/.envrc stores a GitHub token in plain text, which replaces the client's account (remove it)"
+        elif ! grep -q '^[[:space:]]*source_up' "$client_sub/.envrc"; then
           warn "client ${client_name}: $client_sub/.envrc hides the client's GitHub account (add source_up as its first line)"
         else
           check_approved "client ${client_name}" "$client_sub"
@@ -154,7 +159,16 @@ check_own_folder(){
     [ -e "$own_git" ] || continue
     own_repo="${own_git%/.git}"
     [ "$(git -C "$own_repo" config user.email 2>/dev/null)" = "$2" ] || own_differ="$own_differ ${own_repo##*/}"
-    if uses_github "$own_repo"; then own_github=1; fi
+    # a company repo on GitHub names its login in its own .envrc
+    own_login=""
+    [ "$own_repo" = "$1" ] || own_login="$(envrc_login "$own_repo")"
+    if [ -n "$own_login" ]; then
+      own_logins="${own_logins}${own_login}
+"
+      check_folder_gh "$own_repo" "$own_repo"
+    elif uses_github "$own_repo"; then
+      own_github=1
+    fi
   done
   [ -z "$own_differ" ] || info "$1: repos that don't use the folder's email ($2):$own_differ"
   if [ -f "$1/.envrc" ]; then

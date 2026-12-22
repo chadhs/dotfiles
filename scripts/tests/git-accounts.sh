@@ -189,6 +189,22 @@ sed 's/^gh_login=.*/gh_login=personal/' "$root/utils/git-accounts/envrc" > "$fir
 says "FAIL client acme: .envrc uses personal, which is one of your own logins"
 sed 's/^gh_login=.*/gh_login=acme-login/' "$root/utils/git-accounts/envrc" > "$firm/clients/acme/.envrc"
 
+sed 's/^gh_login=.*/gh_login=acme-login/' "$root/utils/git-accounts/envrc" > "$tmp/envrc"
+printf 'source_up\nexport GH_TOKEN=ghp_notarealtoken\n' > "$firm/clients/acme/app/.envrc"; run
+says "WARN client acme: $firm/clients/acme/app/.envrc stores a GitHub token"
+rm "$firm/clients/acme/app/.envrc"
+
+# a company repo on GitHub carries its own .envrc
+git -C "$firm/internal" remote add origin git@github.com:firm/internal.git; run
+says "WARN $firm: no .envrc"
+sed 's/^gh_login=.*/gh_login=firm-login/' "$tmp/envrc" > "$firm/internal/.envrc"
+echo firm-login >> "$tmp/logins"; run; clean "a company repo with its own .envrc"
+says "PASS $firm/internal: GitHub account firm-login"
+cp "$firm/internal/.envrc" "$firm/clients/acme/.envrc"; run
+says "FAIL client acme: .envrc uses firm-login, which is one of your own logins"
+cp "$tmp/envrc" "$firm/clients/acme/.envrc"
+rm "$firm/internal/.envrc"; git -C "$firm/internal" remote remove origin
+
 git -C "$HOME/src/me/site" remote add origin git@github.com:me/site.git
 mv "$HOME/src/me/.envrc" "$tmp/own-envrc"; run
 says "WARN $HOME/src/me: no .envrc"
