@@ -252,7 +252,10 @@ done
 add='plugin add https://github.com/jondkinney/omapop.git --yes --enable'
 exclude='bar set io.github.jondkinney.omapop excludedApps Fortnite*'
 new_home Linux template
-links_only=1 run_deploy success
+# macOS sh would keep the setting after a "links_only=1 run_deploy" call
+links_only=1
+run_deploy success
+links_only=
 [ ! -e "$home/omapop" ] || fail "links-only installed a plugin"
 live="$home/.config/omarchy/shell.json"
 grep -Fq '"id": "io.github.jondkinney.omapop"' "$live" || fail "missing Omapop widget"

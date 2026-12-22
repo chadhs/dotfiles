@@ -9,6 +9,7 @@ o = {
     if chord == "SUPER + Q" then quit_binding = handler end
   end,
   workspaces = { focus = noop },
+  launch_terminal = function() return noop end,
 }
 
 hl = {
