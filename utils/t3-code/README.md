@@ -30,6 +30,10 @@ to `~/.gemini/config/skills`, which T3 links into its Antigravity provider profi
 Omarchy's [crash notifications](../../omarchy/README.md#diagnose-crashes-in-t3-code)
 open a new Gemini 4 Neon thread in the `~/Work` project when clicked.
 
+T3 picks a GitHub account per repo owner in Settings → Source control. set the
+default account and owner rules by hand on each machine; see
+[git and github accounts](../git-accounts/README.md#how-t3-fits-in).
+
 Themes live in this folder. The OpenRouter key stays in OpenCode's auth
 store (and optionally T3 env vars), never in this repo or `links.conf`.
 

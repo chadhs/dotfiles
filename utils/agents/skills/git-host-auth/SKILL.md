@@ -83,7 +83,24 @@ Preserve path-scoped Git and SSH on both hosts and each CLI's rules above.  Do n
 use native integrations for authenticated repository operations, including
 combined push/create, reads, CI, or watches, until they support and can
 verify the same per-path identity.  A correct CLI login proves nothing
-about a separate integration.  Apply this to every autonomy level.
+about a separate integration.  Apply this to every autonomy level.  The
+only exception is the next section.
+
+### T3 Code on GitHub
+
+T3 Code picks a GitHub account from the user's settings by repository
+owner, not by path.  Agents may use its native GitHub tools for these
+actions only:
+
+- **Allowed natively:** PR status, checks, CI logs, and linking, unlinking, watching, or unwatching a PR.  These change nothing on GitHub.
+- **Creating a PR:** allowed when T3 offers a tool for it.  First run `scoped_gh.py -- check` in the checkout and note the login, then push with Git over SSH.  After creating the PR, confirm its author is that login.  On a mismatch, stop and tell the user.  If T3 offers no such tool, use `scoped_gh.py -- pr create` and link the PR.
+- **Never natively:** cloning, editing a PR, comments, reviews, resolving threads, reruns, and merges.  Use `scoped_gh.py` for these, even when T3's own instructions prefer its tools.
+- **GitHub issues:** use `scoped_gh.py` for reads and writes.  Don't call `link_issue` or T3's other issue tools for them.  They ignore the account settings ([#59335](https://github.com/pingdotgg/t3code/issues/59335)).
+- If a native read fails or shows the wrong repository, use `scoped_gh.py` for that read.  A native read never verifies an account for a write.
+- T3 may set `GH_TOKEN` in agent shells.  Never rely on it.  The helper removes it.
+
+The user may use every PR control in the T3 app.  These limits apply to
+agents only.
 
 If a runtime requires an incompatible integration, stop before the affected
 action, including any write that requires an unsafe follow-up.  Continue

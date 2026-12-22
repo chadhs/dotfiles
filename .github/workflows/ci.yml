@@ -16,12 +16,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: shellcheck (sh scripts)
         # weekly-update.sh is zsh; shellcheck only supports sh/bash/dash/ksh
-        run: shellcheck -x deploy.sh scripts/bootstrap-mac.sh scripts/macos-defaults.sh scripts/doctor.sh scripts/profile.sh scripts/agents/*.sh scripts/tests/*.sh utils/git-hooks/_delegate utils/git-hooks/commit-msg
+        run: shellcheck -x deploy.sh scripts/bootstrap-mac.sh scripts/macos-defaults.sh scripts/doctor.sh scripts/profile.sh scripts/git-accounts.sh scripts/agents/*.sh scripts/tests/*.sh utils/git-hooks/_delegate utils/git-hooks/commit-msg
       - name: deployment, Git hooks and SSH defaults
         run: |
           sh scripts/tests/deploy.sh
           sh scripts/tests/git-hooks.sh
           sh scripts/tests/ssh-config.sh
+          sh scripts/tests/git-accounts.sh
       - name: link manifest lint
         run: |
           awk -F'|' '

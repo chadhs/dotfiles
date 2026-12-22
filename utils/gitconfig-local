@@ -10,6 +10,24 @@
 # [credential]
 #   helper = !gh auth git-credential
 
-## ## company
-## [includeIf "gitdir:~/src/company/**"]
-##   path = ~/.gitconfig.d/company
+# folder rules: the folder a repo sits in picks its author and SSH key.
+# a repo that matches no rule has no identity, so git refuses to commit.
+# this file is copied once. uncomment and fill in the blocks you need here, on
+# the machine; see utils/git-accounts/README.md in the dotfiles repo.
+
+## personal
+# [includeIf "gitdir:~/dotfiles/"]
+#   path = ~/.gitconfig.d/PERSONAL
+# [includeIf "gitdir:~/src/PERSONAL/**"]
+#   path = ~/.gitconfig.d/PERSONAL
+
+## company: only repos directly inside the folder, plus their worktrees.
+## don't widen this to COMPANY/**, or clients inside it would inherit it.
+# [includeIf "gitdir:~/src/COMPANY/*/.git"]
+#   path = ~/.gitconfig.d/COMPANY
+# [includeIf "gitdir:~/src/COMPANY/*/.git/**"]
+#   path = ~/.gitconfig.d/COMPANY
+
+## clients: one block and one profile each
+# [includeIf "gitdir:~/src/COMPANY/clients/CLIENT/**"]
+#   path = ~/.gitconfig.d/CLIENT

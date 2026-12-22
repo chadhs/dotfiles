@@ -14,6 +14,7 @@ no write permission.
 Apply [git-host-auth](../git-host-auth/SKILL.md) before the first host read,
 on every resume, and before writes, including review and CI operations.
 Use the scoped GitHub helper or the verified personal GitLab CLI login.
+For GitHub PRs in T3 Code, use native tools only as that skill's T3 section allows.
 If identity cannot be verified, continue only safe local work and report
 what remains unverified.
 

@@ -25,5 +25,14 @@ for template in ssh_config ssh_config_linux; do
     grep -Eq '^controlpath .*/\.ssh/cm-[[:xdigit:]]+$' "$tmp/$host"
   done
   [ "$(grep '^controlpath ' "$tmp/first")" != "$(grep '^controlpath ' "$tmp/second")" ]
+  # Git hosts serve several accounts, so they never get a shared socket.
+  for host in github.com ssh.github.com gitlab.com; do
+    ssh -G -T -F "$tmp/config" "$host" > "$tmp/$host"
+    grep -qx 'forwardagent no' "$tmp/$host"
+    if grep -Eq '^controlpath .*cm-' "$tmp/$host"; then
+      echo "FAIL $template shares connections to $host" >&2
+      exit 1
+    fi
+  done
   echo "PASS $template forwarding and control sockets"
 done

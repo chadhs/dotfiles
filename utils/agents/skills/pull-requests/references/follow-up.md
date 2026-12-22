@@ -63,7 +63,8 @@ Unknown, truncated, or stale evidence never counts as a pass.
 Use the verified host CLI for checks, logs, reruns, threads, replies,
 resolutions, and reviewer requests.  The parent handles outstanding work.
 Start or resume a watch only if the runtime permits monitoring with the
-same verified path-based identity.  If it cannot, report the last verified
+same verified path-based identity, or through T3 Code's
+[PR tools](../../git-host-auth/SKILL.md#t3-code-on-github).  If it cannot, report the last verified
 state, what remains pending, and the next check.  Never claim an active
 watch or substitute an unverified integration.  Respect runtime wait rules.
 Never poll or duplicate a watch.  A child returns pending work to the parent.
