@@ -122,8 +122,11 @@ linked worktrees.  For GitHub, the [helper](skills/git-host-auth/scripts/scoped_
 loads the approved direnv scope in a clean child process, matches the CLI
 login against the configured SSH key's account, and binds the command to
 the remote.  For GitLab, `glab` keeps using its stored personal login.
-Avoid native T3 host actions, including reads and watches, until they can
-verify the same identities.  If a tool requires incompatible authentication,
+In T3 Code, agents may read PR status, checks, and CI logs, and link or watch
+PRs natively.  They may also create PRs there after checking the account.
+Other agent writes go through the helper.  You can use every PR control in
+the app.  See [Git and GitHub accounts](../git-accounts/README.md)
+for the setup checklists.  If another tool requires incompatible authentication,
 stop the affected operation.  Check Antigravity's built-in `permissioned-github`
 restrictions before a push.  Never switch from SSH to HTTPS to get around
 a transport restriction.

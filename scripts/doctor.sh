@@ -96,16 +96,14 @@ fi
 
 ## git identity (gitconfig sets useconfigonly)
 # What matters is that an identity resolves where commits actually happen.
-# A global user.* counts, and so does the includeIf gitdir setup
-# (~/.gitconfig-local -> ~/.gitconfig.d), so probe the dotfiles repo itself
-# rather than only the traditional global config (which also misses the XDG
-# ~/.config/git/config path).
+# Identities come from folder rules (~/.gitconfig-local -> ~/.gitconfig.d), so
+# probe the dotfiles repo itself rather than the global config.
 if command -v git >/dev/null 2>&1; then
   if git -C "$DOTFILES" config user.name >/dev/null 2>&1 &&
      git -C "$DOTFILES" config user.email >/dev/null 2>&1; then
     pass "git identity resolves in $DOTFILES ($(git -C "$DOTFILES" config user.email))"
   else
-    fail "git user.name / user.email do not resolve in $DOTFILES (set them globally in ~/.config/git/config or ~/.gitconfig-local, or add includeIf gitdir blocks covering the path)"
+    fail "git user.name / user.email do not resolve in $DOTFILES (add a profile and folder rule; see utils/git-accounts/README.md)"
   fi
 else
   fail "git not installed"
@@ -171,6 +169,11 @@ fi
 
 check_agent_skills
 
+## git and github accounts per folder
+# shellcheck source=scripts/git-accounts.sh
+. "${SCRIPT_DIR}/git-accounts.sh"
+check_git_accounts
+
 ## ssh identities
 # Per-account git auth relies on keys in ~/.ssh (provisioned manually,
 # machine-local — never in the repo). The keys that matter are the ones the
@@ -178,7 +181,7 @@ check_agent_skills
 # or a conventional id_* private key are fallbacks. No `ls glob1 glob2` tricks:
 # one unmatched glob makes ls exit non-zero even when other matches exist.
 check_ssh_identities(){
-  referenced_keys="$(grep -h -o 'ssh -i [^"[:space:]]*' "$HOME"/.gitconfig.d/* 2>/dev/null | sed 's|^ssh -i ||' | sort -u)"
+  referenced_keys="$(profile_ssh_keys)"
   if [ -n "$referenced_keys" ]; then
     missing_keys=""
     # shellcheck disable=SC2086  # one path per line, no spaces expected

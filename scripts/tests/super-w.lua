@@ -7,6 +7,7 @@ o = {
     if chord == "SUPER + W" then close_binding = handler end
   end,
   workspaces = { focus = noop },
+  launch_terminal = function() return noop end,
 }
 hl = {
   define_submap = noop, exec_cmd = noop, layer_rule = noop, unbind = noop,

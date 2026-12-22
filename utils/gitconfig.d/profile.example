@@ -1,0 +1,9 @@
+# one identity: a git author and its SSH key.
+# copy to ~/.gitconfig.d/<name> on the machine, then uncomment and fill in all
+# three lines. git refuses to commit while the email is missing.
+# keep real names, emails and key names out of the dotfiles repo.
+[user]
+# name = YOUR NAME
+# email = YOU@EXAMPLE.COM
+[core]
+# sshCommand = ssh -o IdentitiesOnly=yes -i ~/.ssh/KEY

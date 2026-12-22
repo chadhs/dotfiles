@@ -68,17 +68,17 @@ the window switcher (switcharoo) and window overview (switchboard) are plugin-ma
 
 #### git / ssh / gh auth on omarchy
 
-- **per-project git identity** works as on the mac: `~/.gitconfig` → `~/.gitconfig-local` → `~/.gitconfig.d/*` (`includeIf` per project dir). gitconfig and ssh_config are small per-OS forks (`utils/gitconfig_linux`, `utils/ssh_config_linux`) — keep them in sync with the mac files.
-- **per-project gh tokens** flow through direnv: project `.envrc` files export `GH_TOKEN`/`GITHUB_TOKEN`, and the oh-my-zsh `direnv` plugin (linux zsh branch) loads them per directory. use `direnv exec <repo-root> gh ...` when a token must be guaranteed (see the `git-host-auth` skill).
-- **git over SSH** uses per-account keys via `core.sshCommand` in `~/.gitconfig.d/*` — **copy the keys manually** to `~/.ssh/` on a new machine (machine-local, never in the repo), e.g. `~/.ssh/chad-mac_rsa`.
-- **keep SSH agents from changing the selected Git account**: each account file should use `ssh -o IdentitiesOnly=yes -i ~/.ssh/<account-key>` for `core.sshCommand`. The template includes this flag. These files are copied only once, so update existing local account files manually while retaining their machine-specific key paths. A setup agent should be scoped to its command, e.g. `ssh-agent bash -c 'ssh-add "$HOME/.ssh/id_ed25519" && exec your-setup-command'`, rather than replacing the current shell’s agent.
+- **git and GitHub accounts** follow the folder a repo sits in, as on the mac. see [git and github accounts](utils/git-accounts/README.md) for the new-machine and new-client checklists. gitconfig and ssh_config are small per-OS forks (`utils/gitconfig_linux`, `utils/ssh_config_linux`) — keep them in sync with the mac files.
+- **per-folder gh tokens** flow through direnv: `.envrc` names a login and fetches its token from `gh`. the oh-my-zsh `direnv` plugin (linux zsh branch) loads it per directory. use `direnv exec <repo-root> gh ...` when a token must be guaranteed (see the `git-host-auth` skill).
+- **git over SSH** uses per-account keys via `core.sshCommand` in `~/.gitconfig.d/*` — **copy the keys manually** to `~/.ssh/` on a new machine (machine-local, never in the repo).
+- **keep SSH agents from changing the selected Git account**: each account file should use `ssh -o IdentitiesOnly=yes -i ~/.ssh/<account-key>` for `core.sshCommand`. The [profile template](utils/gitconfig.d/profile.example) includes this flag. These files are copied only once, so update existing local account files manually while retaining their machine-specific key paths. A setup agent should be scoped to its command, e.g. `ssh-agent bash -c 'ssh-add "$HOME/.ssh/id_ed25519" && exec your-setup-command'`, rather than replacing the current shell’s agent.
 - **git over HTTPS** has no credential helper on linux by default; if ever needed, set `helper = !gh auth git-credential` in `~/.gitconfig-local` (it composes with the direnv token flow) — commented recipe in `utils/gitconfig-local`.
 
 ### git hooks and ssh on macOS and Omarchy
 
 The global hooks filter attribution in commit messages and delegate to executable hooks installed in Git's hooks directory, including in linked worktrees. A tracked `.husky/` directory no longer opts a project into running code. For a trusted project, review its scripts and install the hooks you want locally. Setting a repository-specific `core.hooksPath` bypasses the global filter.
 
-SSH uses a per-connection socket under `~/.ssh/cm-%C`. Local includes take precedence over the defaults. Agent forwarding is off unless you opt in for a specific destination in `~/.ssh/config.d/ssh_config`. For example, replace the name below with a host you trust and that needs your agent for a second hop.
+SSH uses a per-connection socket under `~/.ssh/cm-%C`, except for GitHub and GitLab. Those hosts serve several accounts, so they never share a connection. Local includes take precedence over the defaults. Agent forwarding is off unless you opt in for a specific destination in `~/.ssh/config.d/ssh_config`. For example, replace the name below with a host you trust and that needs your agent for a second hop.
 
 ```sshconfig
 Host trusted-bastion
@@ -111,7 +111,7 @@ on Omarchy, `deploy.sh` installs the T3 Code AppImage and uses mise for Claude C
 for ad-hoc brew/cask/mas updates from a shell, use the aliases: `brewup`, `caskup`, `masup` (npm/gem globals are handled by weekly-update)
 
 ### checking machine health
-`sh scripts/doctor.sh` verifies this machine still matches what `deploy.sh` sets up: symlinks intact and pointing at the repo, copy-once baseline files present (warns on drift from the repo version), git identity configured, toolchain present, Brewfile packages installed, and agent skills linked. FAILs mean broken setup (usually re-run `deploy.sh`); WARNs are informational. safe to run anytime, from any cwd.
+`sh scripts/doctor.sh` verifies this machine still matches what `deploy.sh` sets up: symlinks intact and pointing at the repo, copy-once baseline files present (warns on drift from the repo version), git identity configured, [git and GitHub accounts](utils/git-accounts/README.md) set up per folder, toolchain present, Brewfile packages installed, and agent skills linked. FAILs mean broken setup (usually re-run `deploy.sh`); WARNs are informational. safe to run anytime, from any cwd.
 
 the same lint/syntax checks (shellcheck, `links.conf` validation) also run remotely on every push/PR via [`.github/workflows/ci.yml`](.github/workflows/ci.yml).
 
@@ -119,9 +119,9 @@ the same lint/syntax checks (shellcheck, `links.conf` validation) also run remot
 `sh scripts/omarchy-post-update.sh` runs after any `omarchy update` or `omarchy plugin update`: it re-applies the local switcharoo patch if the plugin update wiped it (restarting omarchy-shell), verifies the switcher chords/shortcuts and switchboard service are live, checks `hyprctl configerrors`, flags `shell.json`/`hyprland.lua` drift against omarchy's current templates, and finishes with a doctor pass. exits non-zero on FAILs; safe to re-run. see [omarchy/plugins/patches/README.md](omarchy/plugins/patches/README.md) for the patch itself.
 
 ### manual steps after bootstrap
-things that can't be automated from the shell, in rough order:
+things that can't be automated from the shell, in rough order. set up [git and GitHub accounts](utils/git-accounts/README.md#new-machine) once your SSH keys are available:
 
-1. **1Password SSH agent** — System Settings → 1Password → enable SSH agent (then set `IdentityFile`/`IdentityAgent` in `~/.ssh/config.d/ssh_config`). this replaces fetching keys from the vault by hand.
+1. **1Password SSH agent** — System Settings → 1Password → enable SSH agent (then set `IdentityAgent` in `~/.ssh/config.d/ssh_config`). never set `IdentityFile` there for `Host *`, GitHub or GitLab: ssh would try that key after the folder's own. the folder rules still need each key file in `~/.ssh`.
 2. **sign into 1Password, iCloud, and the App Store** — `mas` and `scripts/weekly-update.sh` need a signed-in App Store.
 3. **Karabiner-Elements permissions** — grant the system extension and Input Monitoring when macOS prompts (System Settings → Privacy & Security).
 4. **espanso** — grant Accessibility permission, then enable it as a login item.

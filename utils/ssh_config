@@ -3,6 +3,11 @@
 Include config.d/*
 Include ~/.colima/ssh_config
 
+# Several accounts share these hosts, and a control socket is not tied to a key.
+# Never share a connection, so one account cannot reuse another's.
+Host github.com ssh.github.com gitlab.com
+  ControlPath none
+
 Host *
   ForwardAgent no
   TCPKeepAlive yes

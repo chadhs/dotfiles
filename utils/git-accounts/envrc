@@ -1,0 +1,12 @@
+# GitHub account for every repo under this folder.
+# copy to <folder>/.envrc, set gh_login, then run `direnv allow` there.
+# gh keeps the token; never paste one here.
+gh_login=CHANGE_ME
+
+gh_token="$(gh auth token --hostname github.com --user "$gh_login" 2>/dev/null)" || true
+if [ -z "$gh_token" ]; then
+  log_error "no gh login for '$gh_login', so GitHub commands here will fail (see ~/dotfiles/utils/git-accounts/README.md)"
+  # an empty GH_TOKEN would let gh use another account. a bad one makes it stop.
+  gh_token="no-gh-login-for-$gh_login"
+fi
+export GH_TOKEN="$gh_token"

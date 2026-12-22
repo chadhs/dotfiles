@@ -1,0 +1,9 @@
+# this machine's answers, read by scripts/doctor.sh.
+# copy to ~/.config/dotfiles/git-accounts and fill in.
+
+# the account that stays active in gh, and T3's Default account
+default_github=
+
+# the folder that holds one folder per client, such as ~/src/COMPANY/clients.
+# leave empty if this machine has no client work.
+clients=
