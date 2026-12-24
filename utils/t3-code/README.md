@@ -30,6 +30,10 @@ to `~/.gemini/config/skills`, which T3 links into its Antigravity provider profi
 Omarchy's [crash notifications](../../omarchy/README.md#diagnose-crashes-in-t3-code)
 open a new Gemini 4 Neon thread in the `~/Work` project when clicked.
 
+On the Omarchy desktop, T3 Code's built-in local speech-to-text is disabled in
+favor of OS-level Voxtype (saving ~2 GB of VRAM); see
+[voice dictation setup](../../omarchy/docs/VOICE-SETUP.md).
+
 T3 picks a GitHub account per repo owner in Settings → Source control. set the
 default account and owner rules by hand on each machine; see
 [git and github accounts](../git-accounts/README.md#how-t3-fits-in).

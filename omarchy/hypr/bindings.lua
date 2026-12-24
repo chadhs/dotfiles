@@ -39,11 +39,6 @@ o.bind("CTRL + ALT + SPACE", "Toggle OmaCal dropdown", "omarchy-shell shell togg
 
 hl.layer_rule({ match = { namespace = "vicinae" }, no_anim = true })
 
--- Voxtype push-to-talk: F9 is too easy to hit accidentally.
-hl.unbind("F9")
-o.bind("SUPER + F9", "Start dictation (push-to-talk)", "voxtype record start")
-o.bind("SUPER + F9", "Stop dictation (push-to-talk)", "voxtype record stop", { release = true })
-
 -- Logitech MX Keys examples:
 -- o.bind("SUPER + SHIFT + S", nil, "omarchy-capture-screenshot")
 -- o.bind("SUPER + H", nil, "voxtype record toggle")
@@ -62,6 +57,40 @@ local function send_shortcut_once(mods, key)
     end, { timeout = 50, type = "oneshot" })
   end
 end
+
+-- Voxtype click-to-toggle on F9 (mouse button):
+-- - In T3 Code: uses Voxtype when f9_use_t3_builtin is false, or forwards F9
+--   to T3's built-in voice when true.
+-- - In World of Warcraft (Retail, Classic, Era, Forever, etc.): clipboard-only.
+-- - Everywhere else: types into the focused field.
+local f9_use_t3_builtin = false -- set true to let T3 Code's built-in voice handle F9
+
+local function active_window_is_t3(window)
+  return window ~= nil and (window.class or "") == "com.t3tools.T3Code"
+end
+
+local function active_window_is_wow(window)
+  if not window then
+    return false
+  end
+  local class = (window.class or ""):lower()
+  local title = (window.title or ""):lower()
+  return class:match("^wow.*%.exe$") ~= nil
+    or title == "world of warcraft"
+    or (title:find("world of warcraft", 1, true) ~= nil and class:find("gamescope", 1, true) ~= nil)
+end
+
+hl.unbind("F9")
+o.bind("F9", "Toggle dictation", function()
+  local window = hl.get_active_window()
+  if f9_use_t3_builtin and active_window_is_t3(window) then
+    send_shortcut_once("", "F9")()
+  elseif active_window_is_wow(window) then
+    hl.exec_cmd("voxtype record toggle --clipboard")
+  else
+    hl.exec_cmd("voxtype record toggle")
+  end
+end)
 
 -- Read a window rule tag off the active window (e.g. "terminal" from
 -- default/hypr/apps/terminals.lua, "multi-tab" from omarchy/hypr/looknfeel.lua)

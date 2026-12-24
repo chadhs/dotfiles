@@ -19,6 +19,7 @@ are specific to this machine and need review on another computer.
 | `hypr/monitors.lua` | `~/.config/hypr/monitors.lua` | 1.6 scale (omarchy default is `"auto"`) plus per-output `icc =` paths. Profiles: [docs/display-profiles.md](docs/display-profiles.md) |
 | `hypr/workspaces.lua` | `~/.config/hypr/workspaces.lua` | five persistent workspaces per display using 4.5 monitor blocks |
 | `hypr/laptop/*.lua` | `~/.config/hypr/{bindings,input,monitors,workspaces}.lua` | laptop profile (MacBook) versions of the four files above; see "Machine profiles" |
+| `voxtype/config.toml` | `~/.config/voxtype/config.toml` (`linux-desktop`) | Voxtype Vulkan + Parakeet Ultra config, VAD/LARD cleanup, and custom word replacements. Setup: [docs/VOICE-SETUP.md](docs/VOICE-SETUP.md) |
 | `shell.json` | `~/.config/omarchy/shell.json` (copy-once) | Starting layout with an opaque bar, [Omapop](#omapop), Switchboard and Switcharoo. Each machine keeps its own settings. |
 | `moom.conf` | `~/.config/omarchy/moom.conf` | `MOOM_MODE=planA` |
 | `extensions/omarchy-menu.jsonc` | `~/.config/omarchy/extensions/omarchy-menu.jsonc` | Omarchy menu extensions (`Appearance -> Custom Background`, `Install -> Style -> Custom Background`) |
@@ -41,6 +42,7 @@ are specific to this machine and need review on another computer.
 | `plugins/animated-lock/render-matrix.py` | — | renders the quarter-speed Matrix lock screen video |
 | `docs/moom-omarchy-plan.md` | — | design doc for `omarchy-moom` + the Moom chords in `bindings.lua` |
 | `docs/display-profiles.md` | — | DisplayCAL / SpyderX ICC workflow and how Hyprland loads them |
+| `docs/VOICE-SETUP.md` | — | Systemwide Voxtype dictation (Vulkan GPU, Parakeet Ultra, `F9` toggle, WoW clipboard + dual-mic Discord setup) |
 | `docs/backlog.md` | — | future Omarchy system improvements to revisit later |
 
 ## Omarchy 4.5 baseline
