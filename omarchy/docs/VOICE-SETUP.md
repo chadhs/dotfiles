@@ -8,13 +8,16 @@ general desktop use, and gaming on Omarchy Linux (`linux-desktop` profile).
 - **Engine:** [Voxtype](https://voxtype.io/) (`voxtype-vulkan` backend) running
   `parakeet-ultra-Q8_0.gguf` on the NVIDIA RTX 5080 via Vulkan (~720 MiB VRAM,
   0% idle GPU compute, ~50–60 ms transcription for typical sentences).
-- **Cleanup:** Voice Activity Detection (VAD) + English LARD disfluency model
-  for filler-word removal + custom word replacements in
+- **Cleanup:** Voice Activity Detection (VAD) + basic filler-word filtering
+  (`text.filter_filler_words = true`, with `text.lard_disfluency = false` so
+  real words are never stripped) + custom word replacements in
   `omarchy/voxtype/config.toml`.
 - **Single hotkey (`F9` mouse button):** Click-to-toggle in
   `omarchy/hypr/bindings.lua`:
   - **General desktop & coding (including T3 Code):** Runs
-    `voxtype record toggle` and types into the focused text field.
+    `voxtype record toggle` using `output.mode = "paste"` with
+    `output.restore_clipboard = true` (atomic paste with zero dropped characters
+    on long prompts, restoring the prior clipboard 200 ms later).
   - **World of Warcraft (Retail, Classic, Era, Forever, PTR, Gamescope):** Runs
     `voxtype record toggle --clipboard` so dictation never touches combat keys
     or XWayland typing drivers.
@@ -40,12 +43,11 @@ general desktop use, and gaming on Omarchy Linux (`linux-desktop` profile).
    sudo voxtype setup gpu --enable
    ```
 
-4. Download the Parakeet Ultra model and cleanup models:
+4. Download the Parakeet Ultra model and VAD model:
 
    ```sh
    voxtype setup --download --model parakeet-ultra-Q8_0.gguf --activate
    voxtype setup vad
-   voxtype setup lard
    ```
 
 5. Restart and verify the daemon:
@@ -66,13 +68,20 @@ Tracked at `omarchy/voxtype/config.toml` (symlinked to
 `~/.config/voxtype/config.toml`):
 
 - `engine = "parakeet"`, `parakeet.model = "parakeet-ultra-Q8_0.gguf"`
-- `vad.enabled = true`, `text.lard_disfluency = true`, `text.language = "en"`
+- `vad.enabled = true`, `text.lard_disfluency = false` (LARD is kept off because
+  it can aggressively delete real words; basic `"um"`/`"uh"` filtering remains
+  enabled via `text.filter_filler_words = true`), `text.language = "en"`
 - `audio.max_duration_secs = 180` (allows longer coding prompts without cutting off)
-- `output.mode = "type"`, `output.pre_type_delay_ms = 120` (prevents Wayland
-  `wtype` from swallowing the first character in Electron/rich-text inputs),
-  `output.type_delay_ms = 5`, `output.append_text = " "`
+- `output.mode = "paste"`, `output.restore_clipboard = true`,
+  `output.append_text = " "` (atomic paste prevents `wtype` from dropping digits,
+  ending letters, or trailing spaces on 300–400+ character dictations, and
+  restores the previous clipboard 200 ms later; `pre_type_delay_ms = 120` and
+  `type_delay_ms = 5` remain set if you ever switch back to `type`)
 - `[text.replacements]`: case-insensitive word and phrase fixes (`Omarchy`,
   `Voxtype`, `dotfiles`, `T3 Code`, `Hyprland`, `Quickshell`, etc.)
+- `[output.post_process]`: fast `sed` pass (`trim = false`) for leading-punctuation
+  replacements like `.files` -> `dotfiles` that word-boundary matching in
+  `[text.replacements]` skips.
 
 **Symlink caveat:** Running `voxtype config set ...` may replace the symlink at
 `~/.config/voxtype/config.toml` with a regular file.  Prefer editing

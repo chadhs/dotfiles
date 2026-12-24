@@ -62,7 +62,8 @@ translate = false
 # Primary output mode: "type" or "clipboard"
 # - type: Simulates keyboard input at cursor position (requires ydotool)
 # - clipboard: Copies text to clipboard (requires wl-copy)
-mode = "type"
+mode = "paste"
+restore_clipboard = true
 
 # Fall back to clipboard if typing fails
 fallback_to_clipboard = true
@@ -82,6 +83,11 @@ append_text = " "
 # [output.post_process]
 # command = "ollama run llama3.2:1b 'Clean up this dictation. Fix grammar, remove filler words. Output only the cleaned text:'"
 # timeout_ms = 30000  # 30 second timeout (generous for LLM)
+
+[output.post_process]
+# Handle leading-punctuation replacements that [text.replacements] word boundaries skip.
+command = "sed -E 's/(^|[[:space:]])\\.files\\b/\\1dotfiles/gi'"
+trim = false
 
 [output.notification]
 # Show notification when recording starts (hotkey pressed)
