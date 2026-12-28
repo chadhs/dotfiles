@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# Focus an open Battle.net window, restore it from the tray without spawning
+# another umu-run/Proton wrapper stack, or cold-launch via Omarchy.
+set -euo pipefail
+
+PREFIX="${BATTLENET_PREFIX:-$HOME/Games/battlenet}"
+LAUNCHER="$PREFIX/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe"
+OMARCHY_LAUNCH="${OMARCHY_LAUNCH_BATTLENET:-/usr/share/omarchy/bin/omarchy-launch-battlenet}"
+PROC_ROOT="${BATTLENET_PROC_ROOT:-/proc}"
+WAIT_TRIES="${BATTLENET_WAIT_TRIES:-20}"
+WAIT_INTERVAL="${BATTLENET_WAIT_INTERVAL:-0.1}"
+
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) exec "$OMARCHY_LAUNCH" "$@" ;;
+  esac
+done
+
+prefix_real=$(realpath -m "$PREFIX")
+
+find_battlenet_window() {
+  command -v hyprctl >/dev/null 2>&1 || return 0
+  command -v jq >/dev/null 2>&1 || return 0
+  hyprctl clients -j 2>/dev/null | jq -r '
+    first(
+      .[]
+      | select(.mapped == true and .class == "steam_app_battlenet" and .title == "Battle.net")
+      | .address
+    ) // empty
+  ' 2>/dev/null || true
+}
+
+focus_window() {
+  local addr=$1
+  hyprctl dispatch "hl.dsp.focus({ window = \"address:$addr\" })" >/dev/null 2>&1 ||
+    hyprctl dispatch focuswindow "address:$addr" >/dev/null 2>&1 || true
+}
+
+wait_and_focus_window() {
+  local addr="" tries=0
+  while (( tries < WAIT_TRIES )); do
+    addr=$(find_battlenet_window)
+    if [[ -n $addr ]]; then
+      focus_window "$addr"
+      return 0
+    fi
+    tries=$((tries + 1))
+    sleep "$WAIT_INTERVAL"
+  done
+  return 1
+}
+
+pid_matches_prefix() {
+  local pid=$1 pfx
+  pfx=$(tr '\0' '\n' <"$PROC_ROOT/$pid/environ" 2>/dev/null | sed -n 's/^WINEPREFIX=//p' | head -n1) || true
+  [[ -n $pfx && $(realpath -m "$pfx" 2>/dev/null) == "$prefix_real" ]]
+}
+
+battlenet_running() {
+  local cmdline pid cmd
+  while IFS= read -r -d '' cmdline; do
+    pid=${cmdline#"$PROC_ROOT"/}
+    pid=${pid%/cmdline}
+    [[ $pid == "$$" ]] && continue
+    cmd=$(tr '\0' ' ' <"$cmdline" 2>/dev/null || true)
+    [[ $cmd == *'Battle.net.exe'* && $cmd != *'--type='* ]] || continue
+    if pid_matches_prefix "$pid"; then
+      return 0
+    fi
+  done < <(grep -lZa 'Battle\.net\.exe' "$PROC_ROOT"/[0-9]*/cmdline 2>/dev/null || true)
+  return 1
+}
+
+activate_tray_icon() {
+  command -v busctl >/dev/null 2>&1 || return 1
+  command -v jq >/dev/null 2>&1 || return 1
+
+  local item svc path pid
+  while IFS= read -r item; do
+    [[ -n $item ]] || continue
+    if [[ $item == */* ]]; then
+      svc="${item%%/*}"
+      path="/${item#*/}"
+    else
+      svc="$item"
+      path="/StatusNotifierItem"
+    fi
+
+    pid=$(busctl --user --timeout=1 call org.freedesktop.DBus /org/freedesktop/DBus \
+      org.freedesktop.DBus GetConnectionUnixProcessID s "$svc" 2>/dev/null | awk '{print $2}') || continue
+    [[ -n $pid ]] || continue
+
+    if pid_matches_prefix "$pid"; then
+      # Battle.net's Wine tray icon restores on double-click (two Activates).
+      busctl --user --timeout=1 call "$svc" "$path" org.kde.StatusNotifierItem Activate ii 0 0 >/dev/null 2>&1 || continue
+      busctl --user --timeout=1 call "$svc" "$path" org.kde.StatusNotifierItem Activate ii 0 0 >/dev/null 2>&1 || continue
+      return 0
+    fi
+  done < <(busctl --user --timeout=1 --json=short get-property \
+    org.kde.StatusNotifierWatcher /StatusNotifierWatcher \
+    org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems 2>/dev/null | jq -r '.data[]?' 2>/dev/null)
+
+  return 1
+}
+
+# 1. Already visible: focus the existing Battle.net window.
+if addr=$(find_battlenet_window) && [[ -n $addr ]]; then
+  focus_window "$addr"
+  exit 0
+fi
+
+# 2. Running in the tray: restore via StatusNotifierItem, falling back to
+#    PROTON_VERB=runinprefix (which bypasses umu.exe so nothing hangs).
+if battlenet_running; then
+  if activate_tray_icon && wait_and_focus_window; then
+    exit 0
+  fi
+
+  if [[ -f $LAUNCHER ]]; then
+    env \
+      WINEPREFIX="$PREFIX" \
+      PROTONPATH=GE-Proton \
+      GAMEID=umu-battlenet \
+      PROTON_VERB=runinprefix \
+      umu-run "$LAUNCHER" >/dev/null 2>&1 || true
+    wait_and_focus_window || true
+    exit 0
+  fi
+fi
+
+# 3. Not running: cold-launch through Omarchy's standard launcher.
+exec "$OMARCHY_LAUNCH" "$@"
