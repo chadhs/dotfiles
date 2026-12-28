@@ -105,7 +105,7 @@ add_proc() {
 }
 
 run_launcher() {
-  bash "$root/omarchy/bin/launch-battlenet" "$@"
+  "$root/omarchy/bin/launch-battlenet" "$@"
 }
 
 # 1. --help passes directly to Omarchy's launcher even when a window exists.
@@ -114,9 +114,10 @@ printf '[{"mapped":true,"class":"steam_app_battlenet","title":"Battle.net","addr
 run_launcher --help
 check '--help passthrough' 'omarchy-launch:--help' "$(cat "$TEST_LOG")"
 
-# 2. Already-visible Battle.net window is focused with no D-Bus or umu calls.
+# 2. Already-visible Battle.net window is focused with no D-Bus or umu calls,
+#    ignoring World of Warcraft and unmapped windows.
 reset_state
-printf '[{"mapped":true,"class":"steam_app_battlenet","title":"World of Warcraft","address":"0xwow"},{"mapped":true,"class":"steam_app_battlenet","title":"Battle.net","address":"0xbnet"}]\n' > "$HYPR_CLIENTS_FILE"
+printf '[{"mapped":true,"class":"steam_app_battlenet","title":"World of Warcraft","address":"0xwow"},{"mapped":false,"class":"steam_app_battlenet","title":"Battle.net","address":"0xhidden"},{"mapped":true,"class":"steam_app_battlenet","title":"Battle.net","address":"0xbnet"}]\n' > "$HYPR_CLIENTS_FILE"
 run_launcher
 check 'focus open Battle.net window' 'hyprctl:hl.dsp.focus({ window = "address:0xbnet" })' "$(cat "$TEST_LOG")"
 
@@ -124,6 +125,7 @@ check 'focus open Battle.net window' 'hyprctl:hl.dsp.focus({ window = "address:0
 reset_state
 add_proc 1001 'C:\Program Files (x86)\Battle.net\Battle.net.exe --from-launcher' "$tmp/other-prefix"
 add_proc 1002 'C:\Program Files (x86)\Battle.net\Battle.net.exe --from-launcher' "$tmp/prefix/pfx/"
+printf '[{"mapped":false,"class":"steam_app_battlenet","title":"Battle.net","address":"0xhidden"}]\n' > "$HYPR_CLIENTS_FILE"
 printf '{"type":"as","data":[":1.10/StatusNotifierItem",":1.20/StatusNotifierItem"]}\n' > "$SNI_ITEMS_FILE"
 export SNI_RESTORES_WINDOW=1
 run_launcher
@@ -139,7 +141,20 @@ export UMU_RESTORES_WINDOW=1
 run_launcher
 expected_fallback="umu-run:verb=runinprefix:pfx=$tmp/prefix:exe=$tmp/prefix/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe
 hyprctl:hl.dsp.focus({ window = \"address:0xruninprefix\" })"
-check 'fallback to PROTON_VERB=runinprefix' "$expected_fallback" "$(cat "$TEST_LOG")"
+check 'fallback to PROTON_VERB=runinprefix when SNI missing' "$expected_fallback" "$(cat "$TEST_LOG")"
+
+# 5. Tray-hidden Battle.net where SNI Activate fails to map a window falls back to runinprefix.
+reset_state
+add_proc 1002 'C:\Program Files (x86)\Battle.net\Battle.net.exe --from-launcher' "$tmp/prefix/pfx/"
+printf '{"type":"as","data":[":1.20/StatusNotifierItem"]}\n' > "$SNI_ITEMS_FILE"
+export SNI_RESTORES_WINDOW=0
+export UMU_RESTORES_WINDOW=1
+run_launcher
+expected_sni_fallback="sni-activate::1.20:/StatusNotifierItem
+sni-activate::1.20:/StatusNotifierItem
+umu-run:verb=runinprefix:pfx=$tmp/prefix:exe=$tmp/prefix/drive_c/Program Files (x86)/Battle.net/Battle.net Launcher.exe
+hyprctl:hl.dsp.focus({ window = \"address:0xruninprefix\" })"
+check 'fallback to PROTON_VERB=runinprefix when SNI does not restore' "$expected_sni_fallback" "$(cat "$TEST_LOG")"
 
 # 5. Helper-only process or different-prefix Battle.net does not block cold launch.
 reset_state
