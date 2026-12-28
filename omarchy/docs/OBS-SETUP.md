@@ -88,7 +88,7 @@ The layer is always visible to Vulkan apps; the env var turns capture on.
 | Enshrouded | Steam | Launch Options: `obs-gamecapture %command%` |
 | Guild Wars 2, Soulframe | Lutris | Configure → System options → Command prefix: `obs-gamecapture` |
 | FFXIV | XIVLauncher | Settings → Game → Additional Game Arguments: `OBS_VKCAPTURE=1 %command%` |
-| Battle.net (WoW etc.) | Omarchy entry `battlenet.desktop` | Exec: `env OBS_VKCAPTURE=1 omarchy-launch-battlenet` |
+| Battle.net (WoW etc.) | Desktop entry `battlenet.desktop` (`omarchy/applications/battlenet.desktop`) | Exec: `env OBS_VKCAPTURE=1 VKD3D_DISABLE_EXTENSIONS=VK_NV_low_latency2 launch-battlenet` |
 | Ashes of Creation | Local `project-arise.desktop` launcher | Exec: `env OBS_VKCAPTURE=1 /home/chadhs/Games/Project-Arise-Launcher-linux-x86_64.AppImage` |
 
 Critical details:
