@@ -17,12 +17,18 @@ general desktop use, and gaming on Omarchy Linux (`linux-desktop` profile).
   - **General desktop & coding (including T3 Code):** Runs
     `voxtype record toggle` using `output.mode = "paste"` with
     `output.restore_clipboard = true` (atomic paste with zero dropped characters
-    on long prompts, restoring the prior clipboard 200 ms later).
+    on long prompts, restoring the prior clipboard 200 ms later).  If the live
+    clipboard currently carries `x-kde-passwordManagerHint` (for example, the
+    last WoW chat line or a copied password), `F9` clears it first with
+    `wl-copy --clear` so `restore_clipboard` cannot strip the sensitive hint and
+    leak it into Omarchy's clipboard history.
   - **World of Warcraft (Retail, Classic, Era, Forever, PTR, Gamescope):** Runs
-    `voxtype record toggle --clipboard --profile wow` so dictation never touches
-    combat keys or XWayland typing drivers.  The clipboard is replaced with
-    a blank first, so the chat macro cannot send an old message or a copied
-    password.
+    `voxtype record toggle --file="${XDG_RUNTIME_DIR:-/tmp}/voxtype-wow-chat.last" --profile wow`
+    so dictation never touches combat keys, XWayland typing drivers, or
+    Omarchy's clipboard history.  `voxtype-wow-chat` copies the formatted chat
+    line with `wl-copy --sensitive` (which Omarchy's clipboard watcher skips),
+    and the clipboard is replaced with a sensitive blank first so the chat macro
+    cannot send an old message or a copied password.
   - **T3 Code override toggle:** Flip `f9_use_t3_builtin` in
     `omarchy/hypr/bindings.lua` between `false` (Voxtype) and `true` (forward
     `F9` to T3 Code's built-in voice).
@@ -120,8 +126,10 @@ PipeWire allows both USB microphones to run simultaneously without conflict:
 
 1. Tap `F9` (mouse button) while fighting to start recording; tap `F9` again to
    stop.  Because Hyprland detects WoW (`wow*.exe` or exact title
-   `World of Warcraft`), Voxtype runs `--clipboard` and never simulates
-   keystrokes during combat.  Start with a channel to choose where it goes:
+   `World of Warcraft`), Voxtype runs `--file=... --profile wow` and never
+   simulates keystrokes during combat; `voxtype-wow-chat` puts the formatted
+   line on the live clipboard with `wl-copy --sensitive` so it stays out of
+   Omarchy's clipboard history.  Start with a channel to choose where it goes:
 
    | Say first | Sends as |
    |---|---|

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run from any directory. Popups go to a stub, never the live desktop.
+# Run from any directory. Popups and clipboard writes go to stubs, never the live desktop.
 set -eu
 
 root=$(CDPATH='' cd -- "$(dirname "$0")/../.." && pwd)
@@ -16,7 +16,14 @@ echo 7
 STUB
 chmod +x "$tmp/bin/omarchy-notification-send"
 
-export POPUP_LOG="$tmp/popup" XDG_RUNTIME_DIR="$tmp"
+cat > "$tmp/bin/wl-copy" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" > "$CLIP_ARGS"
+cat > "$CLIP_TEXT"
+STUB
+chmod +x "$tmp/bin/wl-copy"
+
+export POPUP_LOG="$tmp/popup" CLIP_ARGS="$tmp/clip-args" CLIP_TEXT="$tmp/clip-text" XDG_RUNTIME_DIR="$tmp"
 PATH="$tmp/bin:$PATH"
 
 failures=0
@@ -142,6 +149,25 @@ fresh
 case $(popup "${long%0}") in
   *'too long'*) check 'popup allows exactly 255 characters' 'no warning' 'too long' ;;
 esac
+
+# Clipboard copies must pass --sensitive and match the formatted chat line.
+clip_check() {
+  rm -f "$CLIP_ARGS" "$CLIP_TEXT"
+  run "$1" > /dev/null
+  check "clipboard args ($1)" '--sensitive' "$(cat "$CLIP_ARGS" 2>/dev/null || true)"
+  check "clipboard text ($1)" "$2" "$(cat "$CLIP_TEXT" 2>/dev/null || true)"
+}
+
+fresh
+clip_check 'Raid chat, stack on me' '/ra stack on me'
+clip_check 'Guild chat' '/g'
+clip_check 'Which chat?' '/g'
+
+rm -f "$CLIP_ARGS" "$CLIP_TEXT"
+run '   ' > /dev/null
+if [ -e "$CLIP_ARGS" ] || [ -e "$CLIP_TEXT" ]; then
+  check 'empty input skips wl-copy' 'not called' 'called'
+fi
 
 [ "$failures" -eq 0 ] || exit 1
 echo 'voxtype-wow-chat: ok'

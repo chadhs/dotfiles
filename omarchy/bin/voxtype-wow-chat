@@ -19,7 +19,9 @@
 # without "chat", because missing it would send a private message to a group.  WoW's own
 # current channel is not visible from here, so every message names its channel.
 #
-# Also shows a popup with the channel and message, to check before sending.
+# Also copies the result to the clipboard with `wl-copy --sensitive` (so
+# Omarchy's clipboard history skips WoW chat lines) and shows a popup with the
+# channel and message, to check before sending.
 
 set -uo pipefail
 
@@ -64,6 +66,14 @@ show_popup() {
   omarchy-notification-send --transient -p -r "$id" -t 8000 "$1" "$2" >"$popup_id_file"
 }
 
+# Copy with --sensitive so Omarchy's clipboard manager skips WoW chat lines.
+# Redirect stdout and stderr away from Voxtype's pipes so the backgrounded
+# wl-copy server cannot hold them open past post_process_timeout_ms.
+emit_line() {
+  printf '%s' "$1" | wl-copy --sensitive >/dev/null 2>&1 || true
+  printf '%s' "$1"
+}
+
 # One line, no surrounding whitespace.
 text=$(tr '\n' ' ' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
 [[ -n $text ]] || exit 0
@@ -73,7 +83,7 @@ message=$text
 
 shopt -s nocasematch
 if [[ $text =~ ^(which|witch)[[:space:],.-]*chat[[:space:].,!?]*$ ]]; then
-  command_for "$channel"
+  emit_line "$(command_for "$channel")"
   show_popup "$channel" "Current voice channel" </dev/null >/dev/null 2>&1 &
   exit 0
 fi
@@ -103,13 +113,13 @@ shopt -u nocasematch
 printf '%s\n' "$channel" 2>/dev/null >"$channel_file"
 
 if [[ -z $message ]]; then
-  command_for "$channel"
+  emit_line "$(command_for "$channel")"
   show_popup "$channel" "Switched, nothing to send" </dev/null >/dev/null 2>&1 &
   exit 0
 fi
 
 line="$(command_for "$channel") $message"
-printf '%s' "$line"
+emit_line "$line"
 
 title=$channel
 ((${#line} <= wow_chat_limit)) || title="$channel (too long, WoW will cut it off)"
