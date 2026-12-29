@@ -1,0 +1,116 @@
+#!/bin/bash
+
+# Voxtype post-processor for World of Warcraft ([profiles.wow] in
+# omarchy/voxtype/config.toml).  Reads a transcript on stdin and prints it with
+# a chat command in front:
+#
+#   "Raid chat, stack on me"  ->  /ra stack on me    (and stays in raid)
+#   "Now spread out"          ->  /ra Now spread out
+#   "Guild chat"              ->  /g   (no message, just switches to guild)
+#   "Which chat?"             ->  /g   (no message, just shows the channel)
+#   "Reply, on my way"        ->  /r on my way       (to the last whisper)
+#
+# Those last two print a bare command because Voxtype replaces empty output with
+# the original words, which the chat macro would then send.
+#
+# A channel must be two words ("raid chat") at the very start, so ordinary
+# sentences such as "Raid starts at eight" never switch it.  Without one, the
+# last channel used by voice applies, or party after a long break.  "Reply" works
+# without "chat", because missing it would send a private message to a group.  WoW's own
+# current channel is not visible from here, so every message names its channel.
+#
+# Also shows a popup with the channel and message, to check before sending.
+
+set -uo pipefail
+
+# WoW cuts a chat line off at this many characters, chat command included.
+readonly wow_chat_limit=255
+# Go back to party after this long without dictating.
+readonly channel_expiry_minutes=120
+
+readonly runtime_dir=${XDG_RUNTIME_DIR:-/tmp}
+readonly channel_file=$runtime_dir/voxtype-wow-chat.channel
+readonly popup_id_file=$runtime_dir/voxtype-wow-chat.id
+
+command_for() {
+  case $1 in
+  RAID) echo /ra ;;
+  GUILD) echo /g ;;
+  SAY) echo /s ;;
+  BATTLEGROUND) echo /bg ;;
+  INSTANCE) echo /instance ;; # not /i, which has also meant invite
+  REPLY) echo /r ;;
+  *) echo /p ;;
+  esac
+}
+
+last_channel() {
+  local saved=
+  if [[ -n $(find "$channel_file" -mmin "-$channel_expiry_minutes" 2>/dev/null) ]]; then
+    read -r saved <"$channel_file"
+  fi
+  case $saved in
+  RAID | GUILD | SAY | BATTLEGROUND | INSTANCE | REPLY) echo "$saved" ;;
+  *) echo PARTY ;;
+  esac
+}
+
+# Replace the previous popup so only the message about to be sent is visible.
+# Detached from stdout so Voxtype never waits on the notification.
+show_popup() {
+  local id=0
+  [[ -r $popup_id_file ]] && read -r id <"$popup_id_file"
+  [[ $id =~ ^[0-9]+$ ]] || id=0
+  omarchy-notification-send --transient -p -r "$id" -t 8000 "$1" "$2" >"$popup_id_file"
+}
+
+# One line, no surrounding whitespace.
+text=$(tr '\n' ' ' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+[[ -n $text ]] || exit 0
+
+channel=$(last_channel)
+message=$text
+
+shopt -s nocasematch
+if [[ $text =~ ^(which|witch)[[:space:],.-]*chat[[:space:].,!?]*$ ]]; then
+  command_for "$channel"
+  show_popup "$channel" "Current voice channel" </dev/null >/dev/null 2>&1 &
+  exit 0
+fi
+
+# The extra words are likely mishearings of the channel name.
+if [[ $text =~ ^(party|raid|rate|rade|guild|gild|build|say|battle[[:space:]-]?ground|b[.[:space:]]*g|instance)[[:space:],.-]*chat([[:space:],.:\;!?-]+(.*))?$ ||
+  $text =~ ^(reply)([[:space:],.:\;!?-]+(.*))?$ ]]; then
+  spoken=${BASH_REMATCH[1]}
+  message=${BASH_REMATCH[3]}
+  case $spoken in
+  party) channel=PARTY ;;
+  raid | rate | rade) channel=RAID ;;
+  guild | gild | build) channel=GUILD ;;
+  say) channel=SAY ;;
+  battle* | b*g) channel=BATTLEGROUND ;;
+  instance) channel=INSTANCE ;;
+  reply)
+    channel=REPLY
+    # "Chat" is optional here: "Reply chat, on my way".
+    [[ $message =~ ^chat([[:space:],.:\;!?-]+(.*))?$ ]] && message=${BASH_REMATCH[2]}
+    ;;
+  esac
+fi
+shopt -u nocasematch
+
+# Written on every message, so the expiry counts from the last one.
+printf '%s\n' "$channel" 2>/dev/null >"$channel_file"
+
+if [[ -z $message ]]; then
+  command_for "$channel"
+  show_popup "$channel" "Switched, nothing to send" </dev/null >/dev/null 2>&1 &
+  exit 0
+fi
+
+line="$(command_for "$channel") $message"
+printf '%s' "$line"
+
+title=$channel
+((${#line} <= wow_chat_limit)) || title="$channel (too long, WoW will cut it off)"
+show_popup "$title" "$message" </dev/null >/dev/null 2>&1 &

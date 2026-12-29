@@ -42,6 +42,7 @@ are specific to this machine and need review on another computer.
 | `plugins/animated-lock/render-matrix.py` | — | renders the quarter-speed Matrix lock screen video |
 | `docs/moom-omarchy-plan.md` | — | design doc for `omarchy-moom` + the Moom chords in `bindings.lua` |
 | `docs/display-profiles.md` | — | DisplayCAL / SpyderX ICC workflow and how Hyprland loads them |
+| `bin/voxtype-wow-chat` | `~/.local/bin/voxtype-wow-chat` (`linux-desktop`) | Turns a spoken channel ("raid chat, ...") into a WoW chat command and shows it in a popup |
 | `docs/VOICE-SETUP.md` | — | Systemwide Voxtype dictation (Vulkan GPU, Parakeet Ultra, `F9` toggle, WoW clipboard + dual-mic Discord setup) |
 | `docs/backlog.md` | — | future Omarchy system improvements to revisit later |
 

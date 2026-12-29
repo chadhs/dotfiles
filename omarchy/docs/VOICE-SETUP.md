@@ -19,8 +19,10 @@ general desktop use, and gaming on Omarchy Linux (`linux-desktop` profile).
     `output.restore_clipboard = true` (atomic paste with zero dropped characters
     on long prompts, restoring the prior clipboard 200 ms later).
   - **World of Warcraft (Retail, Classic, Era, Forever, PTR, Gamescope):** Runs
-    `voxtype record toggle --clipboard` so dictation never touches combat keys
-    or XWayland typing drivers.
+    `voxtype record toggle --clipboard --profile wow` so dictation never touches
+    combat keys or XWayland typing drivers.  The clipboard is replaced with
+    a blank first, so the chat macro cannot send an old message or a copied
+    password.
   - **T3 Code override toggle:** Flip `f9_use_t3_builtin` in
     `omarchy/hypr/bindings.lua` between `false` (Voxtype) and `true` (forward
     `F9` to T3 Code's built-in voice).
@@ -119,13 +121,38 @@ PipeWire allows both USB microphones to run simultaneously without conflict:
 1. Tap `F9` (mouse button) while fighting to start recording; tap `F9` again to
    stop.  Because Hyprland detects WoW (`wow*.exe` or exact title
    `World of Warcraft`), Voxtype runs `--clipboard` and never simulates
-   keystrokes during combat.
-2. Wait for the Quickshell OSD to confirm transcription finished (it is
-   non-focusable and does not interrupt gameplay).
+   keystrokes during combat.  Start with a channel to choose where it goes:
+
+   | Say first | Sends as |
+   |---|---|
+   | "party chat" | `/p` |
+   | "raid chat" | `/ra` |
+   | "guild chat" | `/g` |
+   | "say chat" | `/s` |
+   | "battleground chat" or "BG chat" | `/bg` |
+   | "instance chat" | `/instance` |
+   | "reply" or "reply chat" | `/r`, to whoever whispered last |
+   | no channel | the last channel used by voice |
+
+   A channel on its own ("raid chat") switches without a message, and
+   "which chat" on its own shows the current voice channel.  It starts as party,
+   and returns to party after two hours without dictating or a restart.
+2. Check the popup, which shows the channel and message (for example
+   **RAID** / "stack on me").  If it is wrong, tap `F9` and dictate again.
 3. Tap the Ferris Sweep gaming-layer QMK macro (maintained in
    `~/src/chadhs/qmk_firmware`) to open chat, paste, and send
    (`Enter` -> short delay -> `Ctrl+V` -> short delay -> `Enter`, with held
    modifiers cleared and restored).
+
+The channel is only recognized as two words at the very start, so "Raid starts
+at eight" never switches it.  "Reply" also works alone, because forgetting
+"chat" would otherwise send a private message to a group.  WoW picks who `/r`
+goes to when the message is sent, so the popup cannot name them.  WoW's own current channel is not visible to the
+script, so typing in another channel does not change the voice channel; every
+dictated message names its channel instead.  The rules live in
+`omarchy/bin/voxtype-wow-chat`; add any mishearings of a channel name there and
+to `scripts/tests/voxtype-wow-chat.sh`.  The stock `Right Alt` and `Alt + Space`
+dictation keys do not use these rules.
 
 ## Troubleshooting
 

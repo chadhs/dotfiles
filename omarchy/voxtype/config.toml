@@ -89,6 +89,13 @@ append_text = " "
 command = "sed -E 's/(^|[[:space:]])\\.files\\b/\\1dotfiles/gi'"
 trim = false
 
+[profiles.wow]
+# Used by F9 while World of Warcraft has focus (see omarchy/hypr/bindings.lua).
+# Adds the chat command for a spoken channel ("raid chat, ..."), or for the last
+# channel used by voice.
+post_process_command = "$HOME/.local/bin/voxtype-wow-chat"
+post_process_timeout_ms = 2000
+
 [output.notification]
 # Show notification when recording starts (hotkey pressed)
 on_recording_start = false

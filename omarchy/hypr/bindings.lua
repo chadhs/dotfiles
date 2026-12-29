@@ -61,7 +61,11 @@ end
 -- Voxtype click-to-toggle on F9 (mouse button):
 -- - In T3 Code: uses Voxtype when f9_use_t3_builtin is false, or forwards F9
 --   to T3's built-in voice when true.
--- - In World of Warcraft (Retail, Classic, Era, Forever, etc.): clipboard-only.
+-- - In World of Warcraft (Retail, Classic, Era, Forever, etc.): clipboard-only,
+--   with a spoken channel ("raid chat, ...") turned into its chat command. The
+--   clipboard is blanked first so the chat macro cannot send something old. A
+--   blank, not wl-copy --clear: Omarchy can restore the last copy when the
+--   clipboard goes empty. Marked sensitive to stay out of clipboard history.
 -- - Everywhere else: types into the focused field.
 local f9_use_t3_builtin = false -- set true to let T3 Code's built-in voice handle F9
 
@@ -86,7 +90,7 @@ o.bind("F9", "Toggle dictation", function()
   if f9_use_t3_builtin and active_window_is_t3(window) then
     send_shortcut_once("", "F9")()
   elseif active_window_is_wow(window) then
-    hl.exec_cmd("voxtype record toggle --clipboard")
+    hl.exec_cmd("printf ' ' | wl-copy --sensitive; voxtype record toggle --clipboard --profile wow")
   else
     hl.exec_cmd("voxtype record toggle")
   end
