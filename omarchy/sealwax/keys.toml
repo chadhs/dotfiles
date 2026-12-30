@@ -1,0 +1,13 @@
+# Sealwax keyboard shortcuts.  Each line replaces a command's keys, so the
+# defaults are repeated here.  For every command and its default keys, see
+# Keyboard Shortcuts (?) in Sealwax.
+#
+# Sealwax refuses Super keys, so Hyprland translates them into the Ctrl+Shift+Alt
+# chords below (see "Mail commands" in omarchy/hypr/bindings.lua):
+#   Super+E       archive
+#   Super+Ctrl+M  move to folder
+#
+# Sealwax watches ~/.config/sealwax, not this file.  Restart it after an edit.
+archive = ["e", "y", "<Control><Shift><Alt>e"]
+move-to = ["v", "<Control><Shift>v", "<Control><Shift><Alt>m"]
+delete = ["numbersign", "Delete", "BackSpace"]

@@ -500,7 +500,7 @@ o.rebind("SUPER + ALT + SLASH", "1Password Quick Access", "1password --quick-acc
 o.bind("SUPER + ALT + C", "Clipboard manager", "omarchy-shell shell toggle omarchy.clipboard")
 
 -- Minimize sits one missed modifier away from SUPER+ALT+M (Blip) and
--- SUPER+CTRL+M (Thunderbird). The titlebar "-" button still minimizes.
+-- SUPER+CTRL+M (mail: move to folder). The titlebar "-" button still minimizes.
 hl.unbind("SUPER + M")
 
 -- Blip: toggle the bar dropdown panel for quick iMessage replies.
@@ -622,20 +622,28 @@ end)
 hl.unbind("SUPER + mouse:272")
 o.bind("SUPER + ALT + mouse:272", "Move window", hl.dsp.window.drag(), { mouse = true })
 
--- Thunderbird mail commands.
--- Thunderbird receives command chords, never plain letters in editable fields.
-local function thunderbird_shortcut(mods, key)
+-- Mail commands for Thunderbird and Sealwax.
+-- The mail apps receive command chords, never plain letters in editable fields.
+-- Sealwax's chords are extra keys set in ~/.config/sealwax/keys.toml.
+local function mail_shortcut(chords)
   return function()
     local window = hl.get_active_window()
-    if not window or window.class ~= "org.mozilla.Thunderbird" then
+    local chord = window and chords[window.class]
+    if not chord then
       return
     end
-    hl.dispatch(hl.dsp.send_key_state({ mods = mods, key = key, state = "down" }))
+    hl.dispatch(hl.dsp.send_key_state({ mods = chord.mods, key = chord.key, state = "down" }))
     hl.timer(function()
-      hl.dispatch(hl.dsp.send_key_state({ mods = mods, key = key, state = "up" }))
+      hl.dispatch(hl.dsp.send_key_state({ mods = chord.mods, key = chord.key, state = "up" }))
     end, { timeout = 50, type = "oneshot" })
   end
 end
 
-o.bind("SUPER + E", "Thunderbird: archive", thunderbird_shortcut("CTRL + ALT + SHIFT", "E"))
-o.bind("SUPER + CTRL + M", "Thunderbird: move to folder", thunderbird_shortcut("CTRL + SHIFT", "N"))
+o.bind("SUPER + E", "Mail: archive", mail_shortcut({
+  ["org.mozilla.Thunderbird"] = { mods = "CTRL + ALT + SHIFT", key = "E" },
+  ["io.github.pixdevsapps.Sealwax"] = { mods = "CTRL + ALT + SHIFT", key = "E" },
+}))
+o.bind("SUPER + CTRL + M", "Mail: move to folder", mail_shortcut({
+  ["org.mozilla.Thunderbird"] = { mods = "CTRL + SHIFT", key = "N" },
+  ["io.github.pixdevsapps.Sealwax"] = { mods = "CTRL + ALT + SHIFT", key = "M" },
+}))
