@@ -39,7 +39,7 @@ for _, path in ipairs({ "omarchy/hypr/bindings.lua", "omarchy/hypr/laptop/bindin
   check({ class = "com.mitchellh.ghostty", tags = { "terminal*" } }, "CTRL + SHIFT + W")
   check({ class = "custom", initial_title = "Ghostty", tags = { "terminal" } }, "CTRL + SHIFT + W")
   check({ class = "foot", tags = { "terminal*" } })
-  check({ class = "org.mozilla.Thunderbird", tags = { "multi-tab*" } }, "CTRL + W")
+  check({ class = "t3code", tags = { "multi-tab*" } }, "CTRL + W")
   check({ class = "single-window" })
   print("PASS Super+W in " .. path)
 end

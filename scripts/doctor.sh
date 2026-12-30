@@ -329,13 +329,6 @@ EOF
     fail "T3 Code AppImage or launcher missing/mismatched (install: omarchy install ai t3-code nightly --no-launch)"
   fi
 
-  # Registered desktop bindings alone do not prove Thunderbird can handle them.
-  if python3 "$DOTFILES/utils/thunderbird/check-shortcuts.py"; then
-    pass "Thunderbird shortcut dependencies checked"
-  else
-    fail "Thunderbird shortcut dependencies need attention (see utils/thunderbird/README.md)"
-  fi
-
   # Coding-agent CLIs installed via Omarchy 4.6's curated packages.
   for tool in claude codex opencode; do
     if command -v "$tool" >/dev/null 2>&1; then

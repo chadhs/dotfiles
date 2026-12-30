@@ -58,10 +58,9 @@ end)
 -- selection" there. Windowrule regexes full-match the class (verified: the
 -- upstream browser tag does not match PWA classes), so each alternative
 -- carries its real-world casing and desktop-app_id prefix — e.g. nautilus
--- is org.gnome.Nautilus on this machine. Thunderbird also uses CTRL+W for
--- message tabs; its last-tab behavior remains Thunderbird's own.
+-- is org.gnome.Nautilus on this machine.
 o.window({ tag = "chromium-based-browser" }, { tag = "+multi-tab" })
-o.window("((dev\\.zed\\.)?[Zz]ed|code-oss|codium|t3code|(org\\.gnome\\.)?[Nn]autilus|(org\\.kde\\.)?[Dd]olphin|[Tt]hunar|[Nn]emo|[Pp]cmanfm|[Oo]pera|[Aa]rc|(org\\.mozilla\\.)?[Tt]hunderbird)",
+o.window("((dev\\.zed\\.)?[Zz]ed|code-oss|codium|t3code|(org\\.gnome\\.)?[Nn]autilus|(org\\.kde\\.)?[Dd]olphin|[Tt]hunar|[Nn]emo|[Pp]cmanfm|[Oo]pera|[Aa]rc)",
   { tag = "+multi-tab" })
 
 -- Confirm-before-quit apps: require a double-tap of SUPER+Q (see bindings.lua)

@@ -389,33 +389,16 @@ Like `omarchy-theme-toggle`, `omarchy/bin/omarchy-custom-bg` is linked to both
 vicinae script check omarchy/bin/omarchy-custom-bg
 ```
 
-## Thunderbird
-
-`deploy.sh` installs Thunderbird from the Arch repository. The mail
-block in `hypr/bindings.lua` adds Super+E for archive and Ctrl+Super+M for the
-folder picker, scoped to Thunderbird and [Sealwax](#sealwax). In Thunderbird,
-these require tbkeys-lite and Quick
-Folder Move with the settings documented in
-[utils/thunderbird](../utils/thunderbird/README.md).
-Thunderbird is in the multi-tab Super+W set, which forwards Ctrl+W and follows
-Thunderbird's native tab and last-tab behavior.
-
-That directory owns the adaptive Solarized theme manifest, its packaging
-script, the UI refinement stylesheet and installer, and the portable preference
-reference. Follow its one-time setup
-steps for the theme, extensions, iCloud folder discovery, and validation.
-Mail profiles and credentials remain machine-local; deployment does not
-rewrite them.
-
 ## Sealwax
 
 [Sealwax](https://github.com/PixDevsApps/sealwax) is installed by hand from the
 developer's Arch package. It updates from its own menu (**Check for Updates…**),
 not through `omarchy update`.
 
-`sealwax/keys.toml` adds keys beside the defaults: Backspace deletes, and two
-chords receive Super+E and Ctrl+Super+M from `hypr/bindings.lua`. Restart
-Sealwax after editing it. Accounts and preferences stay machine-local.
+In Sealwax, Super+E archives and Ctrl+Super+M opens the folder picker.
+`hypr/bindings.lua` sends them as two spare chords that `sealwax/keys.toml`
+adds beside Sealwax's default keys, along with Backspace to delete. Restart
+Sealwax after editing `keys.toml`. Accounts and preferences stay machine-local.
 
 ## focus on open: `focus-new-windows` + float-on-top rules
 
