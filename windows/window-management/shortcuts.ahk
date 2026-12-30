@@ -56,7 +56,6 @@ class Shortcuts {
         "obsidian.exe", "^w",
         "notepad++.exe", "^w",
         "notepad.exe", "^w",
-        "thunderbird.exe", "^w",
         "windowsterminal.exe", "^+w"
     )
 

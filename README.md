@@ -10,12 +10,12 @@ obviously you **want to read** the best part... [emacs-config.org](editors/emacs
 | --- | --- |
 | `editors/` | emacs config ([emacs-config.org](editors/emacs-config.org)), neovim config ([editors/nvim](editors/nvim/README.md)), `ideavimrc`, `editorconfig`, jetbrains plugins |
 | `shells/` | zsh + bash profiles/rc files, `inputrc`, the `digitalnomad` zsh theme |
-| `utils/` | `gitconfig`, `tmux.conf`, ghostty + karabiner + espanso + linearmouse config, `ssh_config`, [agent skills](utils/agents/README.md), [T3 Code](utils/t3-code/README.md), [Thunderbird](utils/thunderbird/README.md), misc tool config and scripts (`project-ruby-exec`, `autogit.sh`, ...) |
+| `utils/` | `gitconfig`, `tmux.conf`, ghostty + karabiner + espanso + linearmouse config, `ssh_config`, [agent skills](utils/agents/README.md), [T3 Code](utils/t3-code/README.md), misc tool config and scripts (`project-ruby-exec`, `autogit.sh`, ...) |
 | `omarchy/` | owned omarchy customizations (hypr keymaps/input, omarchy-shell bar config, moom config, ghostty config, `omarchy-moom` script, plugin patches) — see [omarchy/README.md](omarchy/README.md) |
 | `windows/` | native Windows Neovim and Emacs deployment, dependencies, tests, and a read-only agent skill audit. See [windows/README.md](windows/README.md). |
 | `scripts/` | `bootstrap-mac.sh`, `doctor.sh`, `weekly-update.sh`, `omarchy-post-update.sh`, `macos-defaults.sh`, `links.conf`, npm/gem package lists (`deploy.sh` lives at the repo root, like the `Brewfile`) |
 | [`scripts/agents/`](scripts/agents/) | Agent skill deployment and audit helpers, Omarchy agent usage migration, and shared agent tests. |
-| `.github/` | CI checks shell scripts, the link manifest, Thunderbird, and shared editors.  The skills suite runs on Ubuntu, macOS, and Windows. |
+| `.github/` | CI checks shell scripts, the link manifest, and shared editors.  The skills suite runs on Ubuntu, macOS, and Windows. |
 
 ## scripts
 ### setting up native Windows editors

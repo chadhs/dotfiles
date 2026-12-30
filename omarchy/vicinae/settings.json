@@ -48,7 +48,7 @@
             "com.mitchellh.ghostty": {
                "alias": "terminal"
             },
-            "org.mozilla.Thunderbird": {
+            "io.github.pixdevsapps.Sealwax": {
                "alias": "Mail"
             },
             "sidra": {
