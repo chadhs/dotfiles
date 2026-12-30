@@ -393,7 +393,8 @@ vicinae script check omarchy/bin/omarchy-custom-bg
 
 [Sealwax](https://github.com/PixDevsApps/sealwax) is installed by hand from the
 developer's Arch package. It updates from its own menu (**Check for Updates…**),
-not through `omarchy update`.
+not through `omarchy update`. `deploy.sh` installs `hunspell-en_us` for spell
+checking.
 
 In Sealwax, Super+E archives and Ctrl+Super+M opens the folder picker.
 `hypr/bindings.lua` sends them as two spare chords that `sealwax/keys.toml`
